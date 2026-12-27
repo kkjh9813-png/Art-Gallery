@@ -294,6 +294,22 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(PosterText.merge([[.init(title: "가 나")], [.init(title: "가나", start: day, end: day)], [.init(title: "다")]]).map(\.title), ["가나", "다"])
     }
 
+    func testPostersDivideVisit() {
+        func poster(_ title: String, _ end: Double) -> PosterReading { PosterReading(title: title, start: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: end * 86_400)) }
+        let a = poster("빛", 90), misread = poster("빚", 90), b = poster("밤", 60)
+        func parts(_ photos: [PosterReading?]) -> [[Int]] { PosterText.divide(photos).map(\.photos) }
+        func names(_ photos: [PosterReading?]) -> [[String]] { PosterText.divide(photos).map { $0.posters.map(\.title) } }
+        XCTAssertEqual(parts([nil, a, nil, misread, nil]), [[0, 1, 2, 3, 4]], "포스터보다 먼저 찍은 사진도, 조금 다르게 읽은 포스터도 같은 전시회")
+        XCTAssertEqual(parts([a, nil, nil, b, nil]), [[0, 1, 2], [3, 4]])
+        XCTAssertEqual(names([a, nil, nil, b, nil]), [["빛"], ["밤"]])
+        XCTAssertEqual(parts([a, nil, b, nil, a, nil]), [[0, 1, 4, 5], [2, 3]], "돌아온 전시회는 합친다")
+        XCTAssertEqual(names([a, b, nil]), [["빛", "밤"]], "어느 쪽인지 모르면 둘 다 후보")
+        XCTAssertEqual(parts([a, nil, b]), [[0, 1, 2]], "나오는 길의 포스터는 나누지 않는다")
+        XCTAssertEqual(names([a, nil, b]), [["빛"]])
+        XCTAssertEqual(parts([nil, nil]), [[0, 1]])
+        XCTAssertTrue(parts([]).isEmpty)
+    }
+
     func testForeignExhibitions() throws {
         let orsay = MuseumDirectory.all.first { $0.name == "오르세 미술관" }!
         XCTAssertNil(Wikidata.exhibitionsURL(near: orsay.coordinate!, day: "2025\" } DROP"))

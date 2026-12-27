@@ -249,13 +249,33 @@ final class AppTests: XCTestCase {
                 (text as NSString).draw(at: CGPoint(x: 60, y: y), withAttributes: [.font: UIFont.boldSystemFont(ofSize: size), .foregroundColor: UIColor.black])
             }
         }
-        let found = await PosterReader.read([plainImage(), labelImage(), poster], on: day, at: leeum)
+        let photos = [draft(poster, .label, id: "p"), draft(plainImage(), .art, id: "a"), draft(labelImage(), .label, id: "l")]
+        let readings = await PosterReader.read(photos, on: day, at: leeum)
+        XCTAssertEqual(Array(readings.keys), [photos[0].id], "작품 명판은 전시회로 읽지 않는다")
+        let found = readings[photos[0].id] ?? []
         XCTAssertEqual(found.first?.title.filter { !$0.isWhitespace }, "빛을그린사람들", "\(found)")
         XCTAssertEqual(found.first?.period, "2025.06.01 – 2025.09.30")
 
         var choice = LocationChoice(museum: leeum)
         choice.use(try XCTUnwrap(found.first))
         XCTAssertTrue(choice.isValid)
+
+        // 읽은 전시회가 묶음에 채워지고 포스터는 저장에서 빠진다
+        let groups = DraftGroups.arrange(DraftGroup(location: LocationChoice(museum: leeum), drafts: photos), by: readings)
+        XCTAssertEqual(groups.map(\.location.show), [.new])
+        XCTAssertEqual(groups[0].drafts.map(\.isIncluded), [false, true, true])
+        let other = PosterReading(title: "밤", start: day.addingTimeInterval(-86_400), end: day)
+        let two = photos + [draft(plainImage(), .art, id: "p2"), draft(plainImage(), .art, id: "b")]
+        let split = DraftGroups.arrange(DraftGroup(location: LocationChoice(museum: leeum), drafts: two), by: readings.merging([two[3].id: [other]]) { a, _ in a })
+        XCTAssertEqual(split.map { $0.drafts.compactMap(\.assetID) }, [["p", "a", "l"], ["p2", "b"]], "전시회 두 곳은 찍은 순서로 나눈다")
+        XCTAssertEqual(split.last?.location.title, "밤")
+
+        // 이미 저장한 작품 가운데 같은 날 같은 곳의 것만 함께 묶는다
+        let place = Place(leeum)
+        context.insert(place)
+        let works = [0, 3_600, 90_000].map { Artwork(takenAt: day.addingTimeInterval($0), place: place, exhibition: nil) }
+        works.forEach(context.insert)
+        XCTAssertEqual(works[0].sameVisitWithoutExhibition.map(\.uuid), [works[1].uuid])
         XCTAssertEqual(choice.resolve(in: context).exhibition?.period, "2025.06.01 – 2025.09.30", "시간대가 달라도 날짜가 밀리지 않는다")
 
         let many = (0..<30).map { draft(plainImage(), $0 == 10 ? .label : .art, id: "\($0)") }

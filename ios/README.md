@@ -23,6 +23,7 @@
 | 찍은 날 열린 전시회 찾기, 인증키, 사진 위 전시회 이름 | `ArtGallery/Exhibitions/`, `GalleryCore/…/ExhibitionListing.swift`, `CultureInfo.swift` |
 | 포스터·입장권에서 전시회 이름 읽기 | `ArtGallery/Exhibitions/PosterReader.swift`, `GalleryCore/…/PosterText.swift` |
 | 이미지 분석을 한 번에 하나씩 하기 | `ArtGallery/Analysis/VisionQueue.swift` |
+| 읽은 전시회로 같은 날 사진 묶기 | `ArtGallery/Exhibitions/VisitGrouping.swift` |
 | 앱 아이콘 | `tools/icon/icon.svg` |
 | 사진 보관함·권한·원본 재연결 | `ArtGallery/Photos/` |
 | 저장하는 자료, iCloud 동기화 스위치 | `ArtGallery/Models/` |

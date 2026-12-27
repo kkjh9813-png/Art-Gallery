@@ -94,7 +94,7 @@ actor ArtworkCatalog {
         if started == clearCount { store.save(vectors ?? [:]) }
     }
 
-    private static func vector(of entry: CatalogEntry, fetch: Fetch, describe: ArtworkMatcher.Describe) async -> ArtworkMatcher.Vector? {
+    private static func vector(of entry: CatalogEntry, fetch: Fetch, describe: @escaping ArtworkMatcher.Describe) async -> ArtworkMatcher.Vector? {
         let hash = Insecure.MD5.hash(data: Data(entry.file.replacingOccurrences(of: " ", with: "_").utf8)).map { String(format: "%02x", $0) }.joined()
         guard let url = Wikidata.thumbnailURL(file: entry.file, md5: hash), let data = try? await fetch(url), let image = UIImage(data: data)?.cgImage else { return nil }
         return try? await VisionQueue.run { try describe(image) }

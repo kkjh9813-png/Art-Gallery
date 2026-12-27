@@ -56,8 +56,10 @@ struct LocationChoice {
 
     /// 읽은 이름을 "새 전시회" 칸에 채웁니다. 잘못 읽은 글자를 고칠 수 있게 바로 저장하지 않습니다.
     mutating func use(_ poster: PosterReading) {
-        show = .new
         title = poster.title
+        // 공개 자료에서 찾은 전시회와 같으면 정확한 이름이 있는 그쪽을 씁니다.
+        if let same = found.first(where: { PosterReading(title: $0.title, start: $0.start, end: $0.end).isSame(as: poster) }) { show = .found(same); return }
+        show = .new
         hasPeriod = poster.start != nil && poster.end != nil
         let utc = TimeZone(identifier: "UTC")!
         if let day = poster.start { start = calendarDay(day, from: utc, to: .current) }

@@ -24,6 +24,12 @@ public struct PosterReading: Hashable, Sendable {
         self.end = end
     }
     public var period: String { DateText.period(start, end) }
+    /// 찍은 날에 열리던 기간까지 읽었으면 믿고 채웁니다. 이름만 읽었으면 후보로만 보여 줍니다.
+    public var isSure: Bool { start != nil && end != nil }
+    /// 같은 전시회인지. 글자를 조금 다르게 읽었어도 기간이 똑같으면 같은 것으로 봅니다.
+    public func isSame(as other: PosterReading) -> Bool {
+        (isSure && start == other.start && end == other.end) || PosterText.key(title) == PosterText.key(other.title)
+    }
 }
 
 public enum PosterText {
@@ -55,6 +61,38 @@ public enum PosterText {
         }
         func rank(_ name: String) -> Int { (best[name]?.start != nil ? 100 : 0) + (count[name] ?? 0) }
         return order.enumerated().sorted { (rank($0.element), -$0.offset) > (rank($1.element), -$1.offset) }.prefix(4).compactMap { best[$0.element] }
+    }
+
+    /// 한 장소에서 이어 찍은 사진을 전시회별로 나눕니다. 포스터를 찍은 뒤의 사진은 다음 포스터가 나올 때까지 그 전시회 것으로 봅니다.
+    /// 순서대로 사진마다 읽은 전시회(포스터가 아니면 nil)를 받습니다. 포스터만 잇달아 찍었으면 어느 쪽인지 몰라 후보를 둘 다 남깁니다.
+    public static func divide(_ photos: [PosterReading?]) -> [(photos: [Int], posters: [PosterReading])] {
+        var parts: [(photos: [Int], posters: [PosterReading], hasArt: Bool)] = []
+        for (index, poster) in photos.enumerated() {
+            if parts.isEmpty { parts.append(([], [], false)) }
+            let now = parts.count - 1
+            if let poster, !parts[now].posters.contains(where: { $0.isSame(as: poster) }) {
+                if parts[now].hasArt, !parts[now].posters.isEmpty {
+                    parts.append(([index], [poster], false))
+                    continue
+                }
+                parts[now].posters.append(poster)
+            }
+            parts[now].photos.append(index)
+            if poster == nil { parts[now].hasArt = true }
+        }
+        // 나오는 길에 포스터만 찍고 끝났으면 새 묶음으로 만들지 않습니다.
+        if parts.count > 1, let last = parts.last, !last.hasArt {
+            parts.removeLast()
+            parts[parts.count - 1].photos += last.photos
+        }
+        // 갔던 전시회로 돌아왔으면 한 묶음으로 합칩니다.
+        var result: [(photos: [Int], posters: [PosterReading])] = []
+        for part in parts {
+            if part.posters.count == 1, let same = result.firstIndex(where: { $0.posters.count == 1 && $0.posters[0].isSame(as: part.posters[0]) }) {
+                result[same].photos += part.photos
+            } else { result.append((part.photos, part.posters)) }
+        }
+        return result
     }
 
     // MARK: 기간
@@ -133,7 +171,7 @@ public enum PosterText {
 
     private static func isName(_ text: String) -> Bool { text.filter(\.isLetter).count >= 2 }
     private static func has(_ pattern: String, in text: String) -> Bool { text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
-    private static func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+    static func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
     private static func tidy(_ text: String) -> String {
         text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " ,;·|《》≪≫<>「」『』\"“”"))
     }

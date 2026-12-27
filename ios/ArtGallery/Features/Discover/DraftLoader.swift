@@ -47,10 +47,15 @@ final class DraftLoader {
             report("이날 열린 전시회를 찾고 있어요", g, made.count)
             if let result = try? await finder.find(at: museum, on: date) { made[g].location.apply(result) }
         }
-        for g in made.indices where made[g].location.show == .none && made[g].location.museum != nil {
+        var arranged: [DraftGroup] = []
+        for (g, group) in made.enumerated() {
+            // 이미 등록해 둔 전시회를 골랐거나 장소를 모르면 읽지 않습니다.
+            if case .existing = group.location.show { arranged.append(group); continue }
+            guard let museum = group.location.museum else { arranged.append(group); continue }
             report("포스터와 입장권을 살펴보고 있어요", g, made.count)
-            made[g].location.posters = await PosterReader.read(PosterReader.worthReading(made[g].drafts).map(\.preview), on: made[g].drafts.compactMap(\.takenAt).first, at: made[g].location.museum)
+            arranged += DraftGroups.arrange(group, by: await PosterReader.read(PosterReader.worthReading(group.drafts), on: group.drafts.compactMap(\.takenAt).first, at: museum))
         }
+        made = arranged
         if ArtworkCatalog.isOn {
             for g in made.indices {
                 let name = ArtworkCatalog.publicMuseum(near: made[g].location.museum?.coordinate)?.name ?? "이름난"

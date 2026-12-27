@@ -13,13 +13,15 @@ enum PosterReader {
         return Array(drafts.filter { edge.contains($0.id) }.prefix(4)) + Array(drafts.filter { $0.kind == .label && !edge.contains($0.id) }.prefix(16))
     }
 
-    static func read(_ previews: [Data], on date: Date?, at museum: Museum?, read: @escaping Read = { try VisionAnalyzer.readLines(in: $0) }) async -> [PosterReading] {
-        var found: [[PosterReading]] = []
-        for preview in previews where !Task.isCancelled {
-            guard let image = UIImage(data: preview)?.cgImage, let lines = try? await VisionQueue.run({ try read(image) }) else { continue }
-            found.append(PosterText.read(lines, on: date, at: museum))
+    /// 사진마다 읽은 전시회. 전시 안내가 아닌 사진은 결과에 없습니다.
+    static func read(_ drafts: [DraftPhoto], on date: Date?, at museum: Museum?, read: @escaping Read = { try VisionAnalyzer.readLines(in: $0) }) async -> [UUID: [PosterReading]] {
+        var found: [UUID: [PosterReading]] = [:]
+        for draft in drafts where !Task.isCancelled {
+            guard let image = UIImage(data: draft.preview)?.cgImage, let lines = try? await VisionQueue.run({ try read(image) }) else { continue }
+            let readings = PosterText.read(lines, on: date, at: museum)
+            if !readings.isEmpty { found[draft.id] = readings }
         }
-        return PosterText.merge(found)
+        return found
     }
 }
 
@@ -31,9 +33,11 @@ struct PosterRows: View {
     @State private var isReading = false
     @State private var message: String?
 
+    private var isFilled: Bool { choice.show != .none && choice.posters.contains { $0.title == choice.title } }
+
     var body: some View {
         if !choice.posters.isEmpty {
-            Text("사진에서 읽은 전시회 이름이에요. 맞는 것을 누르면 채워 드려요.").font(.footnote).foregroundStyle(.secondary)
+            Text(isFilled ? "사진에서 읽은 이름으로 채웠어요. 틀린 글자가 있으면 위에서 고쳐 주세요." : "사진에서 읽은 전시회 이름이에요. 맞는 것을 누르면 채워 드려요.").font(.footnote).foregroundStyle(.secondary)
             ForEach(choice.posters, id: \.self) { poster in
                 Button { choice.use(poster) } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -55,11 +59,14 @@ struct PosterRows: View {
         isReading = true
         defer { isReading = false; picked = [] }
         let museum = choice.museum
-        var previews: [Data] = []
-        for item in items { if let draft = await PhotoImport.draft(from: item) { previews.append(draft.preview) } }
-        let found = await PosterReader.read(previews, on: date, at: museum)
+        var drafts: [DraftPhoto] = []
+        for item in items { if let draft = await PhotoImport.draft(from: item) { drafts.append(draft) } }
+        let readings = await PosterReader.read(drafts, on: date, at: museum)
+        let found = PosterText.merge(drafts.compactMap { readings[$0.id] })
         guard choice.museum == museum else { return } // 읽는 사이 장소를 바꿨으면 버립니다.
         choice.posters = found
+        let sure = found.filter(\.isSure)
+        if sure.count == 1 { choice.use(sure[0]) } // 기간까지 맞는 것이 하나뿐이면 바로 채웁니다.
         message = found.isEmpty ? "전시회 이름을 찾지 못했어요. 이름과 기간이 함께 보이는 사진이면 더 잘 읽어요. 직접 적어도 됩니다." : nil
     }
 }
