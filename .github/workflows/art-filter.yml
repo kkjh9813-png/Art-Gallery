@@ -1,0 +1,18 @@
+# 전시물 사진 구분 시험. 구분 방법을 바꿨을 때만 돕니다.
+name: 전시물 구분
+on:
+  push:
+    paths: ["tools/artfilter/**"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artfilter/measure.swift -o measure && ./measure tools/artfilter/photos.json tools/artindex/met.json

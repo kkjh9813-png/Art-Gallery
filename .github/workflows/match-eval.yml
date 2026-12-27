@@ -2,7 +2,7 @@
 name: 작품 찾기 정확도
 on:
   push:
-    paths: ["tools/artindex/**", "ios/ArtGallery/Analysis/ArtworkMatcher.swift"]
+    paths: ["tools/artindex/evaluate.swift", "ios/ArtGallery/Analysis/ArtworkMatcher.swift"]
 permissions:
   contents: read
 jobs:
@@ -11,4 +11,4 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/evaluate.swift -o evaluate && ./evaluate tools/artindex/met.json
+      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artindex/evaluate.swift -o evaluate && ./evaluate tools/artindex/met.json
