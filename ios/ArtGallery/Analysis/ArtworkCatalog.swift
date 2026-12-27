@@ -18,10 +18,12 @@ actor ArtworkCatalog {
 
     // tools/artindex/evaluate.swift 로 잰 값(전시장처럼 꾸민 사진 347장): 자동으로 채운 77% 가운데 틀린 것 0%,
     // 목록에 없는 작품을 잘못 채운 것 2.6%. 확인 화면 없이 채울 때는 더 엄격하게 봅니다(0.3%).
+    // 그림의 일부만 찍은 사진(evaluate_part.swift, 347장): 가로세로 절반을 찍으면 정답이 첫 번째 84%, 넷 안에 94%.
+    // 3분의 1이면 64%·77%, 4분의 1이면 31%·44%로 떨어집니다. 자동으로 잘못 채우는 것은 절반일 때 0.3%, 4분의 1일 때 2.3%.
     static let limit: Float = 0.7      // 이보다 멀면 자동으로 채우지 않음
     static let strictLimit: Float = 0.6
     static let gap: Float = 0.1        // 두 번째 후보와 이만큼은 벌어져야 믿음
-    static let looseLimit: Float = 0.85// 후보로 보여 줄 최대 거리
+    static let looseLimit: Float = 0.9 // 후보로 보여 줄 최대 거리
 
     /// 그림을 받는 데 쓰는 최대 시간. 다 못 받으면 받은 것까지만 비교하고, 나머지는 다음에 이어서 받습니다.
     static let maxSeconds: TimeInterval = 180
@@ -138,7 +140,7 @@ actor ArtworkCatalog {
         guard !near.isEmpty else { return Found() }
         let parts = Set(near.filter(\.match.isPart).map(\.id))
         let works = await works(near.map(\.id)).map { work in var work = work; work.isPart = parts.contains(work.id); return work }
-        let isSure = confidentMatch(near.map(\.match.distance), limit: strict || near[0].match.isPart ? Self.strictLimit : Self.limit, gap: Self.gap)
+        let isSure = confidentMatch(near.map(\.match.distance), limit: strict ? Self.strictLimit : Self.limit, gap: Self.gap)
         return Found(best: isSure ? works.first { $0.id == near[0].id } : nil, candidates: works)
     }
 
