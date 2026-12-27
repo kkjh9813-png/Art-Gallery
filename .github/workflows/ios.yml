@@ -9,6 +9,9 @@ on:
         default: xcode-27
         type: choice
         options: [xcode-27, macos-26, macos-26-intel]
+      only:
+        description: "시험 하나만 다섯 번 되풀이(함수 이름). 비우면 전부 시험하고 설치 파일도 만듦"
+        default: ""
   push:
     paths: ["ios/**", ".github/workflows/ios.yml"]
 
@@ -29,6 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 빌드와 테스트
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
           xcodebuild -version
@@ -37,7 +42,7 @@ jobs:
           xcrun simctl boot "$DEVICE" &
           FLAGS=(-project ArtGallery.xcodeproj -scheme ArtGallery -destination "id=$DEVICE" -derivedDataPath build
             -parallel-testing-enabled NO -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGN_IDENTITY=-)
-          SHOW='^/.*(error|warning):|^error:|Test Case.*(passed|failed|skipped)|\*\* |Executed'
+          SHOW='^/.*(error|warning):|^error:|Test Case.*(passed|failed|skipped)|\*\* |Executed|^MATCH'
           xcodebuild build-for-testing "${FLAGS[@]}" 2>&1 | tee build.log | grep -E "$SHOW"
           wait
           xcrun simctl bootstatus "$DEVICE" > /dev/null
@@ -51,11 +56,13 @@ jobs:
             INSERT INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
             VALUES ('kTCCServicePhotos', 'com.example.artgallery', 0, 2, 2, 2, 0);"
           xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE" > /dev/null
+          if [ -n "$ONLY" ]; then FLAGS+=("-only-testing:ArtGalleryTests/AppTests/$ONLY" -test-iterations 5 -test-repetition-relaunch-enabled YES); fi
           xcodebuild test-without-building "${FLAGS[@]}" 2>&1 | tee -a build.log | grep -E "$SHOW"
       - name: 실패 원인
         if: failure()
         run: grep -E -B2 -A12 "^/.*error:|Fatal|crashed" build.log | cut -c1-300 | head -300
       - name: 화면 캡처
+        if: success() && !inputs.only
         run: |
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
@@ -68,12 +75,14 @@ jobs:
             echo "SHOT $tab $(base64 -i "$TMPDIR/$tab.jpg")"
           done
       - uses: actions/upload-artifact@v4
+        if: success() && !inputs.only
         with:
           name: screenshots
           path: ios/shots
           retention-days: 7
 
   ipa:
+    if: ${{ !inputs.only }}
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 45
     defaults:

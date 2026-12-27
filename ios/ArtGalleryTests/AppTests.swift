@@ -166,6 +166,15 @@ final class AppTests: XCTestCase {
             UIColor.lightGray.setFill(); area.fill(CGRect(x: 0, y: 0, width: 900, height: 700))
             painting(1).draw(in: CGRect(x: 200, y: 150, width: 500, height: 375))
         }.jpegData(compressionQuality: 0.8)!
+        // 틀렸을 때 까닭을 알 수 있게 비교한 값을 남깁니다.
+        let shot = UIImage(data: photo)!.cgImage!
+        let queries = ArtworkMatcher.queryVectors(of: shot)
+        for name in ["A.jpg", "B.jpg"] {
+            let image = UIImage(data: images[name]!)!.cgImage!
+            let vector = try ArtworkMatcher.vector(of: image), again = try ArtworkMatcher.vector(of: image)
+            print("MATCH \(name) \(image.width)x\(image.height) 길이 \(vector?.count ?? -1) 크기 \(vector.map { ArtworkMatcher.distance($0, $0.map { _ in 0 }) } ?? -1) 앞 \(vector?.prefix(4).map { $0 } ?? [])",
+                  "되풀이 차이 \(ArtworkMatcher.distance(vector ?? [], again ?? []))", "질문 \(shot.width)x\(shot.height) 자른 수 \(queries.count - 1) 거리 \(queries.map { ArtworkMatcher.distance($0, vector ?? []) })")
+        }
         let found = await catalog.identify(photo)
         XCTAssertEqual(found.candidates.first?.title, "동그라미")
 
