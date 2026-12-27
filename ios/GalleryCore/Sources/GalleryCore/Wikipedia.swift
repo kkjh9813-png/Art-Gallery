@@ -9,6 +9,26 @@ public struct WikiArticle: Hashable, Sendable, Identifiable {
 }
 
 public enum Wikipedia {
+    /// 제목을 아는 문서의 첫머리
+    public static func pageURL(_ title: String, language: String) -> URL? {
+        var parts = URLComponents(string: "https://\(language).wikipedia.org/w/api.php")
+        parts?.queryItems = [
+            "action": "query", "format": "json", "formatversion": "2", "titles": title, "redirects": "1",
+            "prop": "extracts|info", "inprop": "url", "exintro": "1", "explaintext": "1",
+        ].sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return parts?.url
+    }
+
+    /// 찾은 문서가 정말 이 작품의 문서인지. 제목이 같고 작가 이름이 본문에 나올 때만 믿습니다.
+    public static func isAbout(_ article: WikiArticle, title: String, artist: String) -> Bool {
+        func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let name = key(article.title.replacingOccurrences(of: #"\s*\(.*?\)"#, with: "", options: .regularExpression))
+        let titles = title.components(separatedBy: CharacterSet(charactersIn: "()/\n")).map(key).filter { $0.count > 1 }
+        let family = artist.components(separatedBy: CharacterSet(charactersIn: " ,(")).map(key).filter { $0.count > 1 }.max { $0.count < $1.count }
+        guard let family else { return false }
+        return titles.contains(name) && key(article.summary).contains(family)
+    }
+
     public static func searchURL(_ query: String, language: String) -> URL? {
         var parts = URLComponents(string: "https://\(language).wikipedia.org/w/api.php")
         parts?.queryItems = [

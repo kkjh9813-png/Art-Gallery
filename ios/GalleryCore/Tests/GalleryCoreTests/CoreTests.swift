@@ -167,10 +167,36 @@ final class CoreTests: XCTestCase {
     }
 
     func testCatalogWorkText() {
-        let work = CatalogWork(id: "Q1", title: "수련", originalTitle: "Water Lilies", artist: "클로드 모네", year: "1906년", language: "ko", article: "수련 (모네)")
+        let work = CatalogWork(id: "Q1", title: "수련", originalTitle: "Water Lilies", artist: "클로드 모네", year: "1906년")
         XCTAssertEqual(work.fullTitle, "수련 (Water Lilies)")
         XCTAssertEqual(work.factSentences, "클로드 모네의 1906년 작품입니다.")
-        XCTAssertEqual(work.url?.host, "ko.wikipedia.org")
-        XCTAssertEqual(CatalogWork(id: "Q2", title: "x").url?.absoluteString, "https://www.wikidata.org/wiki/Q2")
+    }
+
+    func testWikidataDetails() throws {
+        let json = """
+        {"results":{"bindings":[{"i":{"value":"http://www.wikidata.org/entity/Q12418"},"ko":{"value":"모나리자"},"en":{"value":"Mona Lisa"},"artist":{"value":"레오나르도 다 빈치"},
+        "date":{"value":"1503-01-01T00:00:00Z"},"precision":{"value":"8"},"medium":{"value":"유채|캔버스"},"enwiki":{"value":"https://en.wikipedia.org/wiki/Mona_Lisa"}}]}}
+        """
+        let work = try XCTUnwrap(Wikidata.decodeDetails(Data(json.utf8)).first)
+        XCTAssertEqual([work.id, work.fullTitle, work.year, work.medium, work.language, work.article], ["Q12418", "모나리자 (Mona Lisa)", "1500년대", "캔버스에 유채", "en", "Mona Lisa"])
+        XCTAssertEqual(Wikidata.year("-0100-01-01T00:00:00Z", precision: 9), "기원전 100년")
+        XCTAssertEqual(Wikidata.year("1501-01-01T00:00:00Z", precision: 7), "16세기")
+        XCTAssertNil(Wikidata.detailURL(["} DROP"]))
+        XCTAssertEqual(Wikidata.thumbnailURL(file: "Origin-of-the-World.jpg", md5: "3f00")?.absoluteString,
+                       "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Origin-of-the-World.jpg/330px-Origin-of-the-World.jpg")
+    }
+
+    func testArticleMustNameTheArtist() {
+        let article = WikiArticle(title: "해바라기 (그림)", summary: "빈센트 반 고흐가 그린 정물화 연작이다.", url: URL(string: "https://ko.wikipedia.org")!)
+        XCTAssertTrue(Wikipedia.isAbout(article, title: "해바라기 (Sunflowers)", artist: "빈센트 반 고흐"))
+        XCTAssertFalse(Wikipedia.isAbout(article, title: "해바라기", artist: "김환기"))
+        XCTAssertFalse(Wikipedia.isAbout(article, title: "해바라기", artist: ""))
+        XCTAssertFalse(Wikipedia.isAbout(article, title: "붓꽃", artist: "빈센트 반 고흐"))
+    }
+
+    func testConfidentMatch() {
+        XCTAssertTrue(confidentMatch([0.4, 0.6], limit: 0.6, gap: 0.1))
+        XCTAssertFalse(confidentMatch([0.4, 0.45], limit: 0.6, gap: 0.1))
+        XCTAssertFalse(confidentMatch([], limit: 0.6, gap: 0.1))
     }
 }

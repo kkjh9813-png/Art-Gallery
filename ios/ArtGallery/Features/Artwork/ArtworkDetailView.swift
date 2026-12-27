@@ -133,6 +133,18 @@ struct ArtworkDetailView: View {
             }
             .buttonStyle(.bordered)
         }
+        if artwork.title.isEmpty, !isWriting, let guesses = writer.guesses[artwork.uuid] {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(guesses.isEmpty ? "비슷한 작품을 찾지 못했어요. 명판을 찍어 추가하거나 제목을 직접 적어 주세요." : "혹시 이 작품인가요?").font(.subheadline).foregroundStyle(.secondary)
+                ForEach(guesses) { work in
+                    Button { writer.choose(work, for: artwork) } label: {
+                        VStack(alignment: .leading) { Text(work.title).bold(); if !work.caption.isEmpty { Text(work.caption).font(.caption) } }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
         if !artwork.about.isEmpty {
             section("작품 설명") {
                 Text(artwork.about)

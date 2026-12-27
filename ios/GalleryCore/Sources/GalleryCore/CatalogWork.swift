@@ -1,6 +1,6 @@
 import Foundation
 
-/// 앱에 든 작품 도감의 한 항목(위키데이터·위키백과에서 가져옴)
+/// 위키데이터에서 가져온 작품 한 점의 정보
 public struct CatalogWork: Codable, Hashable, Sendable, Identifiable {
     public var id: String           // 위키데이터 번호
     public var title: String
@@ -12,15 +12,9 @@ public struct CatalogWork: Codable, Hashable, Sendable, Identifiable {
     public var collection: String
     public var language: String     // 설명의 언어(ko, en). 없으면 빈칸
     public var article: String      // 위키백과 문서 제목
-    public var summary: String
-
-    enum CodingKeys: String, CodingKey {
-        case id = "q", title = "t", originalTitle = "o", artist = "a", year = "y", medium = "m", movement = "s", collection = "c"
-        case language = "l", article = "w", summary = "d"
-    }
 
     public init(id: String, title: String, originalTitle: String = "", artist: String = "", year: String = "", medium: String = "", movement: String = "",
-                collection: String = "", language: String = "", article: String = "", summary: String = "") {
+                collection: String = "", language: String = "", article: String = "") {
         self.id = id
         self.title = title
         self.originalTitle = originalTitle
@@ -31,7 +25,6 @@ public struct CatalogWork: Codable, Hashable, Sendable, Identifiable {
         self.collection = collection
         self.language = language
         self.article = article
-        self.summary = summary
     }
 
     public var fullTitle: String { originalTitle.isEmpty || originalTitle == title ? title : "\(title) (\(originalTitle))" }
@@ -47,12 +40,4 @@ public struct CatalogWork: Codable, Hashable, Sendable, Identifiable {
         return lines.joined(separator: " ")
     }
 
-    public var url: URL? {
-        guard !language.isEmpty, !article.isEmpty else { return URL(string: "https://www.wikidata.org/wiki/\(id)") }
-        var parts = URLComponents()
-        parts.scheme = "https"
-        parts.host = "\(language).wikipedia.org"
-        parts.path = "/wiki/" + article.replacingOccurrences(of: " ", with: "_")
-        return parts.url
-    }
 }

@@ -26,7 +26,6 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -version
-          grep -h -A14 "struct Attachment" "$(xcrun --sdk iphoneos --show-sdk-path)"/System/Library/Frameworks/FoundationModels.framework/Modules/FoundationModels.swiftmodule/arm64e-apple-ios.swiftinterface | head -60 || true
           DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone 1[678] \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEVICE" &
@@ -55,7 +54,7 @@ jobs:
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
-          for tab in library working review map; do
+          for tab in working settings; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             sleep 5
             xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"

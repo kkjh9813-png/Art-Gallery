@@ -113,10 +113,6 @@ final class Artwork {
         if medium.isEmpty { medium = work.medium }
         if period.isEmpty { period = work.movement }
         if about.isEmpty { about = work.factSentences; isAIWritten = !about.isEmpty }
-        if background.isEmpty, !work.summary.isEmpty {
-            background = work.summary
-            backgroundSource = work.url?.absoluteString ?? ""
-        }
         catalogID = work.id
     }
 }

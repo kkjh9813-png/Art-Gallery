@@ -21,6 +21,7 @@
 | 사진 보관함·권한·원본 재연결 | `ArtGallery/Photos/` |
 | 저장하는 자료, iCloud 동기화 스위치 | `ArtGallery/Models/` |
 | 위키백과·기기 안 AI 설명 | `ArtGallery/Explain/` |
+| 어떤 작품인지 찾기 | `ArtGallery/Analysis/ArtworkCatalog.swift`, `ArtworkMatcher.swift` (정확도 시험: `tools/artindex/`) |
 | 화면 | `ArtGallery/Features/` 안의 기능별 폴더 |
 | 색, 공통 부품, 잠금 | `ArtGallery/App/` |
 

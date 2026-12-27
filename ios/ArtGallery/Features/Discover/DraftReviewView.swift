@@ -99,16 +99,26 @@ struct DraftReviewView: View {
         let kinds = await PhotoImport.classify(loaded)
         for index in loaded.indices { loaded[index].kind = kinds[index] }
 
-        let arts = loaded.indices.filter { loaded[$0].kind == .art && loaded[$0].isIncluded }
-        for (count, index) in arts.enumerated() {
-            step = ("어떤 작품인지 찾아보고 있어요", count, arts.count)
-            let found = await ArtworkCatalog.shared.identify(loaded[index].preview)
-            loaded[index].candidates = found.candidates
-            loaded[index].chosen = found.best
-        }
-
         step = ("어디서 찍었는지 정리하고 있어요", 0, 0)
-        groups = await DraftGroups.make(loaded, in: context)
+        var made = await DraftGroups.make(loaded, in: context)
+        if ArtworkCatalog.isOn {
+            for g in made.indices {
+                let name = made[g].location.museum?.name ?? "이름난"
+                step = ("\(name) 작품 목록을 받고 있어요", 0, 0)
+                await ArtworkCatalog.shared.prepare(near: made[g].location.museum?.coordinate) { done, total in
+                    step = ("\(name) 작품과 비교할 그림을 받고 있어요\n처음 한 번만 받으면 됩니다", done, total)
+                }
+                let arts = made[g].drafts.indices.filter { made[g].drafts[$0].kind == .art && made[g].drafts[$0].isIncluded }
+                for (count, index) in arts.enumerated() {
+                    step = ("어떤 작품인지 찾아보고 있어요", count, arts.count)
+                    let found = await ArtworkCatalog.shared.identify(made[g].drafts[index].preview)
+                    made[g].drafts[index].candidates = found.candidates
+                    made[g].drafts[index].chosen = found.best
+                }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        groups = made
         step = nil
     }
 

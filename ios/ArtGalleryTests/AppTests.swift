@@ -74,10 +74,49 @@ final class AppTests: XCTestCase {
 
     func testChosenWorkFillsDetails() async throws {
         var item = draft(plainImage(), .art, id: "a")
-        item.chosen = CatalogWork(id: "Q1", title: "수련", artist: "클로드 모네", year: "1906년", medium: "캔버스에 유채", summary: "연못을 그린 그림")
+        item.chosen = CatalogWork(id: "Q1", title: "수련", artist: "클로드 모네", year: "1906년", medium: "캔버스에 유채")
         let saved = try await PhotoImport.save([item], place: nil, exhibition: nil, in: context)
-        XCTAssertEqual([saved[0].title, saved[0].artist, saved[0].year, saved[0].background], ["수련", "클로드 모네", "1906년", "연못을 그린 그림"])
+        XCTAssertEqual([saved[0].title, saved[0].artist, saved[0].year, saved[0].catalogID], ["수련", "클로드 모네", "1906년", "Q1"])
         XCTAssertFalse(saved[0].about.isEmpty)
+    }
+
+    /// 인터넷 대신 정해 둔 답을 돌려주며 목록 → 그림 → 비교 → 세부 정보 순서를 확인합니다.
+    func testCatalogFindsPhotographedPainting() async throws {
+        func painting(_ seed: Int) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).image { area in
+                for i in 0..<60 {
+                    UIColor(hue: CGFloat((i * 37 + seed * 91) % 100) / 100, saturation: 0.8, brightness: 0.9, alpha: 1).setFill()
+                    let box = CGRect(x: (i * 83 * seed) % 380, y: (i * 47 + seed * 60) % 280, width: 20 + (i * seed * 7) % 90, height: 15 + (i * 13) % 60)
+                    if seed == 1 { area.cgContext.fillEllipse(in: box) } else { area.fill(box) }
+                }
+            }
+        }
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let images = ["A.jpg": painting(1).jpegData(compressionQuality: 0.8)!, "B.jpg": painting(2).jpegData(compressionQuality: 0.8)!]
+        let fetch: ArtworkCatalog.Fetch = { url in
+            if url.host() == "thumb.wikimedia.org" { return images[url.pathComponents[url.pathComponents.count - 2]]! }
+            if url.query()!.contains("wikibase%3Aaround") || url.query()!.contains("wikibase:around") {
+                return Data(#"{"results":{"bindings":[{"i":{"value":"http://w/entity/Q1"},"img":{"value":"http://c/A.jpg"}},{"i":{"value":"http://w/entity/Q2"},"img":{"value":"http://c/B.jpg"}}]}}"#.utf8)
+            }
+            return Data(#"{"results":{"bindings":[{"i":{"value":"http://w/entity/Q2"},"ko":{"value":"네모"}},{"i":{"value":"http://w/entity/Q1"},"ko":{"value":"동그라미"}}]}}"#.utf8)
+        }
+        let catalog = ArtworkCatalog(folder: folder, famous: [], fetch: fetch)
+        await catalog.prepare(near: Coordinate(latitude: 1, longitude: 1))
+        // 회색 벽에 걸린 모습
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 700)).image { area in
+            UIColor.lightGray.setFill(); area.fill(CGRect(x: 0, y: 0, width: 900, height: 700))
+            painting(1).draw(in: CGRect(x: 200, y: 150, width: 500, height: 375))
+        }.jpegData(compressionQuality: 0.8)!
+        let found = await catalog.identify(photo)
+        XCTAssertEqual(found.candidates.first?.title, "동그라미")
+
+        // 다시 켜면 인터넷 없이도 비교할 수 있다
+        let reopened = ArtworkCatalog(folder: folder, famous: [], fetch: { url in
+            guard url.host() == "query.wikidata.org" else { throw URLError(.notConnectedToInternet) }
+            return try await fetch(url)
+        })
+        let again = await reopened.identify(photo)
+        XCTAssertEqual(again.candidates.first?.id, "Q1")
     }
 
     func testVisionTellsLabelFromPicture() throws {

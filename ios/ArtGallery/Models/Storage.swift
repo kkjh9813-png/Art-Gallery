@@ -22,4 +22,5 @@ enum Storage {
 enum SettingKey {
     static let autoScan = "autoScan"
     static let appLock = "appLock"
+    static let lookUp = "lookUp"
 }

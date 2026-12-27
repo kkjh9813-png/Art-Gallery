@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(SettingKey.autoScan) private var autoScan = true
     @AppStorage(SettingKey.appLock) private var appLock = false
+    @AppStorage(SettingKey.lookUp) private var lookUp = true
     @State private var linkResult: String?
     @State private var isChecking = false
     @State private var isDeleting = false
@@ -40,13 +41,17 @@ struct SettingsView: View {
                 } footer: { Text("아이폰을 바꾸거나 백업에서 복원한 뒤 원본이 열리지 않으면 눌러 주세요.") }
 
                 Section {
+                    Toggle("작품 정보 자동으로 찾기", isOn: $lookUp)
+                } footer: { Text("위키데이터·위키백과·위키미디어 공용에서 작품 목록과 작은 그림을 받아, 내 사진과 이 아이폰 안에서 비교합니다. 미술관마다 처음 한 번 10~20MB쯤 받습니다. 내 사진은 보내지 않습니다.") }
+
+                Section {
                     Toggle("Face ID로 잠그기", isOn: Binding(get: { appLock }, set: { value in
                         Task { if await Biometrics.confirm(value ? "잠금을 켭니다." : "잠금을 끕니다.") { appLock = value } }
                     }))
                 } footer: { Text("앱을 열 때마다 본인 확인을 합니다.") }
 
                 Section("개인정보") {
-                    Text("사진과 기록은 이 아이폰에만 저장됩니다. 사진 분석과 AI 설명도 이 아이폰 안에서 처리합니다. 밖으로 나가는 것은 지도를 볼 때 Apple에 전달되는 지역·검색어와, 위키백과에서 찾을 때의 검색어뿐입니다.")
+                    Text("사진과 기록은 이 아이폰에만 저장됩니다. 사진 분석과 AI 설명도 이 아이폰 안에서 처리합니다. 밖으로 나가는 것은 지도를 볼 때 Apple에 전달되는 지역·검색어와, 작품 정보를 찾을 때 위키백과·위키데이터에 전달되는 미술관의 대략적인 위치와 작품 제목·작가뿐입니다.")
                         .font(.footnote)
                 }
                 Section { Button("모든 기록 삭제", role: .destructive) { isDeleting = true } }

@@ -10,6 +10,8 @@ final class ArtworkWriter {
     private(set) var total = 0
     private(set) var done = 0
     private var queue: [Artwork] = []
+    /// 확신하지 못해 사용자에게 물어볼 후보. 빈 목록이면 비슷한 작품을 찾지 못했다는 뜻입니다.
+    private(set) var guesses: [UUID: [CatalogWork]] = [:]
 
     var isWorking: Bool { current != nil }
 
@@ -22,6 +24,14 @@ final class ArtworkWriter {
         guard current == nil, !queue.isEmpty else { return }
         current = queue[0].uuid
         Task { await run(identify: identify) }
+    }
+
+    /// 후보 중 하나를 고르면 정보를 채우고 설명을 씁니다.
+    func choose(_ work: CatalogWork, for artwork: Artwork) {
+        guesses[artwork.uuid] = nil
+        artwork.fillEmpty(from: work)
+        try? artwork.modelContext?.save()
+        enqueue([artwork])
     }
 
     private func run(identify: Bool) async {
@@ -39,9 +49,18 @@ final class ArtworkWriter {
 
     private func fill(_ artwork: Artwork, identify: Bool) async {
         let preview = artwork.cover?.preview
-        if identify, artwork.catalogID.isEmpty, artwork.title.isEmpty, let preview, let work = await ArtworkCatalog.shared.identify(preview).best {
-            artwork.fillEmpty(from: work)
+        if identify, artwork.catalogID.isEmpty, artwork.title.isEmpty, let preview {
+            await ArtworkCatalog.shared.prepare(near: artwork.place?.coordinate)
+            let found = await ArtworkCatalog.shared.identify(preview, strict: true)
+            guard artwork.modelContext != nil else { return }
+            if let work = found.best { artwork.fillEmpty(from: work) } else { guesses[artwork.uuid] = found.candidates }
         }
+        if artwork.background.isEmpty, let article = await ArtworkCatalog.shared.article(id: artwork.catalogID, title: artwork.title, artist: artwork.artist),
+           artwork.modelContext != nil, artwork.background.isEmpty {
+            artwork.background = article.summary
+            artwork.backgroundSource = article.url.absoluteString
+        }
+        try? artwork.modelContext?.save()
         let facts = ArtworkSource(title: artwork.title, artist: artwork.artist, year: artwork.year, medium: artwork.medium, period: artwork.period,
                                   label: artwork.labelText, background: artwork.background)
         guard let guide = try? await OnDeviceWriter.write(facts, image: preview), artwork.modelContext != nil else { return }
