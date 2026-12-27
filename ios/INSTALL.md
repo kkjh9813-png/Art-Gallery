@@ -4,9 +4,9 @@
 
 | | 방법 1. TestFlight | 방법 2. 무료 설치 |
 | --- | --- | --- |
-| 필요한 것 | 아이폰만 | 아이폰 + 처음 한 번 쓸 윈도우(또는 리눅스) PC |
+| 필요한 것 | 아이폰만 | 아이폰 + 윈도우 PC (매주 연결) |
 | 비용 | 1년에 99달러 | 0원 |
-| 다시 설치·갱신 | 90일마다 새 버전 | 7일마다 갱신 |
+| 다시 설치·갱신 | 90일마다 새 버전 | 7일마다 다시 설치 |
 | 앱스토어 출시 | 그대로 이어짐 | 할 수 없음 |
 | 만드는 곳 | Apple 공식 | Apple과 무관한 개인 개발 도구 |
 
@@ -40,16 +40,17 @@ Admin 키는 권한이 큽니다. 쓰지 않게 되면 5번 화면에서 폐기�
 
 ---
 
-## 방법 2. 무료 설치 (PC를 한 번 빌려서)
+## 방법 2. 무료 설치 (윈도우 PC + Sideloadly)
 
-SideStore라는 도구로 설치합니다. **Apple 공식 도구가 아니고 Apple 계정으로 로그인해야 합니다.** 꺼려지면 이 용도로만 쓸 Apple 계정을 따로 만드는 것을 권합니다. iOS 버전에 따라 안 될 수 있으니 먼저 [공식 안내](https://docs.sidestore.io/docs/installation/prerequisites)를 확인하세요.
+Photo Guide와 같은 방법입니다. **Apple 공식 도구가 아니고 Apple 계정으로 로그인해야 합니다.**
 
 1. **앱 파일 받기 (PC에서):** GitHub 저장소 → **Actions** → **iOS** → 초록색 체크가 있는 맨 위 실행 → 아래쪽 Artifacts의 **ArtGallery-ipa**. 받은 zip을 풀면 `ArtGallery.ipa`가 나옵니다.
-2. **PC 준비 (윈도우):** [Apple의 iTunes](https://apple.co/ms)와 [iloader](https://github.com/nab138/iloader/releases)를 설치합니다. iloader는 이 주소나 iloader.app에서만 받으세요.
-3. **연결:** 아이폰을 케이블로 연결하고, 아이폰에 뜨는 "이 컴퓨터를 신뢰"를 허용합니다. iloader를 열고 Apple 계정으로 로그인합니다.
-4. **SideStore와 앱 설치:** iloader에서 SideStore를 설치하고, 이어서 IPA 가져오기로 `ArtGallery.ipa`를 설치합니다. PC를 매주 쓸 수 있다면 SideStore 없이 `ArtGallery.ipa`만 설치하고 7일마다 같은 방법으로 덮어 설치해도 됩니다.
-5. **아이폰 설정:** 설정 → 일반 → VPN 및 기기 관리에서 내 계정을 신뢰하고, 설정 → 개인정보 보호 및 보안 → **개발자 모드**를 켭니다. (개발자 모드 메뉴는 앱을 설치한 뒤에 나타납니다.)
-6. **PC 없이 갱신하기:** [SideStore 안내](https://docs.sidestore.io/docs/installation/prerequisites)에 나온 LocalDevVPN을 앱스토어에서 받아 켭니다. SideStore의 My Apps에서 **+** 로 `ArtGallery.ipa`를 한 번 설치해 두면, 그다음부터는 7일 안에 Refresh만 누르면 됩니다. 이미 설치한 앱 위에 덮어 설치하고, 먼저 지우지 마세요.
+2. **연결:** 아이폰을 케이블로 PC에 연결하고 잠금을 풉니다. "이 컴퓨터를 신뢰하겠습니까?"가 나오면 **신뢰**를 누릅니다.
+3. **설치:** [Sideloadly](https://sideloadly.io)를 열고 `ArtGallery.ipa`를 끌어다 놓습니다. Photo Guide를 설치한 **같은 Apple 계정**을 넣고 **Start**를 누릅니다. **Done**이 나올 때까지 케이블을 빼지 않습니다.
+4. **앱이 안 열리면:** 설정 → 일반 → VPN 및 기기 관리에서 내 계정을 **신뢰**하고, 설정 → 개인정보 보호 및 보안 → **개발자 모드**가 켜져 있는지 봅니다.
+5. **갱신:** 7일 안에 3번을 다시 해서 덮어 설치합니다. 늘 같은 Apple 계정을 쓰고, Sideloadly에서 Bundle ID를 바꾸지 마세요.
+
+무료 계정으로는 한 아이폰에 이런 앱을 3개까지 둘 수 있습니다.
 
 기간이 지나면 앱이 열리지 않지만 기록은 남아 있고, 갱신하면 다시 열립니다. **앱을 지우면 기록도 지워지니** 지우지 말고 갱신하세요.
 
