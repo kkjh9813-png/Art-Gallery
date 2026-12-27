@@ -1,0 +1,51 @@
+// 작품 화면: 전체 작품 + 검색 + 필터
+import GalleryCore
+import SwiftData
+import SwiftUI
+
+struct LibraryView: View {
+    let openDiscover: () -> Void
+    @Query(sort: \Artwork.takenAt, order: .reverse) private var artworks: [Artwork]
+    @State private var filter = ArtworkFilter()
+    @State private var isFiltering = false
+
+    private var found: [Artwork] { artworks.filter { filter.matches($0.facts) } }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if !found.isEmpty { ArtworkGrid(artworks: found).padding() }
+            }
+            .overlay {
+                if artworks.isEmpty {
+                    ContentUnavailableView {
+                        Label("아직 작품이 없어요", systemImage: "photo.artframe")
+                    } description: {
+                        Text("미술관에서 찍은 사진을 찾아 정리해 보세요.")
+                    } actions: {
+                        Button("사진 추가", action: openDiscover).buttonStyle(.borderedProminent)
+                    }
+                } else if found.isEmpty {
+                    ContentUnavailableView {
+                        Label("조건에 맞는 작품이 없어요", systemImage: "line.3.horizontal.decrease.circle")
+                    } actions: {
+                        Button("조건 모두 지우기") { filter = ArtworkFilter() }
+                    }
+                }
+            }
+            .navigationTitle("내 작품")
+            .searchable(text: $filter.text, prompt: "제목, 작가, 명판 내용")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    FavoriteButton(isOn: $filter.favoritesOnly).accessibilityLabel("즐겨찾기만 보기")
+                    Button { isFiltering = true } label: {
+                        Image(systemName: filter.activeCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel(filter.activeCount > 0 ? "필터 \(filter.activeCount)개 적용됨" : "필터")
+                }
+            }
+            .sheet(isPresented: $isFiltering) { FilterView(filter: $filter) }
+            .galleryDestinations()
+        }
+    }
+}

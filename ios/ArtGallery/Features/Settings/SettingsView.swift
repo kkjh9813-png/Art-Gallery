@@ -1,0 +1,80 @@
+// 설정: 사진 접근, 자동 찾기, 잠금, 원본 연결 확인, 전체 삭제
+import Photos
+import SwiftData
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(PhotoLibrary.self) private var library
+    @Environment(LibraryScanner.self) private var scanner
+    @Environment(\.modelContext) private var context
+    @Environment(\.openURL) private var openURL
+    @AppStorage(SettingKey.autoScan) private var autoScan = true
+    @AppStorage(SettingKey.appLock) private var appLock = false
+    @State private var linkResult: String?
+    @State private var isChecking = false
+    @State private var isDeleting = false
+
+    private var access: String {
+        switch library.status {
+        case .authorized: "모든 사진"
+        case .limited: "선택한 사진만"
+        case .notDetermined: "아직 묻지 않음"
+        default: "꺼짐"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("사진 접근", value: access)
+                    if library.isLimited { Button("허용한 사진 바꾸기") { library.manageSelection() } }
+                    Button("설정 앱에서 권한 바꾸기") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                    Toggle("앱을 열 때 새 사진 찾기", isOn: $autoScan)
+                    Button("넘긴 제안 다시 보기") { Task { await scanner.restoreDismissed() } }
+                } header: { Text("사진") } footer: { Text("새 사진과 바뀐 사진만 분석합니다.") }
+
+                Section {
+                    Button("원본 연결 확인") { Task { await checkLinks() } }.disabled(isChecking || !library.canRead)
+                    if let linkResult { Text(linkResult).foregroundStyle(.secondary) }
+                } footer: { Text("아이폰을 바꾸거나 백업에서 복원한 뒤 원본이 열리지 않으면 눌러 주세요.") }
+
+                Section {
+                    Toggle("Face ID로 잠그기", isOn: Binding(get: { appLock }, set: { value in
+                        Task { if await Biometrics.confirm(value ? "잠금을 켭니다." : "잠금을 끕니다.") { appLock = value } }
+                    }))
+                } footer: { Text("앱을 열 때마다 본인 확인을 합니다.") }
+
+                Section("개인정보") {
+                    Text("사진과 기록은 이 아이폰에만 저장됩니다. 사진 분석과 AI 설명도 이 아이폰 안에서 처리합니다. 밖으로 나가는 것은 지도를 볼 때 Apple에 전달되는 지역·검색어와, 위키백과에서 찾을 때의 검색어뿐입니다.")
+                        .font(.footnote)
+                }
+                Section { Button("모든 기록 삭제", role: .destructive) { isDeleting = true } }
+            }
+            .navigationTitle("설정")
+            .confirmationDialog("모든 기록을 지울까요?", isPresented: $isDeleting, titleVisibility: .visible) {
+                Button("모두 삭제", role: .destructive, action: deleteAll)
+            } message: { Text("작품 정보, 메모, 방문 기록이 지워지고 되돌릴 수 없습니다. 사진 보관함의 원본은 그대로 남습니다.") }
+        }
+    }
+
+    private func checkLinks() async {
+        isChecking = true
+        defer { isChecking = false }
+        let container = context.container
+        guard let result = try? await Task.detached(operation: { try await PhotoRelinker(modelContainer: container).run() }).value else {
+            linkResult = "확인하지 못했어요. 다시 시도해 주세요."
+            return
+        }
+        linkResult = result.missing == 0 ? "모든 원본이 연결되어 있어요. (새로 연결 \(result.relinked)장)"
+            : "새로 연결 \(result.relinked)장, 찾지 못함 \(result.missing)장. 찾지 못한 사진은 저장해 둔 미리보기로 보여 드립니다."
+    }
+
+    private func deleteAll() {
+        for artwork in (try? context.fetch(FetchDescriptor<Artwork>())) ?? [] { context.delete(artwork) }
+        for place in (try? context.fetch(FetchDescriptor<Place>())) ?? [] { context.delete(place) }
+        for record in (try? context.fetch(FetchDescriptor<ScanRecord>())) ?? [] { context.delete(record) }
+        try? context.save()
+        Task { await scanner.refreshSuggestions() }
+    }
+}
