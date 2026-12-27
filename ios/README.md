@@ -32,7 +32,9 @@
 | 사진 불러오기 / 작품·명판 구분과 글 읽기 / 작품으로 저장 | `ArtGallery/Photos/PhotoImport.swift` / `PhotoReading.swift` / `ArtworkSaving.swift` |
 | 여러 장소 사진을 묶음으로 나누기 | `ArtGallery/Features/Discover/DraftGroups.swift` |
 | 저장 전 확인 화면 / 준비 과정 / 저장 과정 / 사진 한 줄 / 기다리는 화면 | `ArtGallery/Features/Discover/`의 `DraftReviewView.swift` / `DraftLoader.swift` / `DraftSaving.swift` / `DraftRow.swift` / `WorkingView.swift` |
-| 지도 | `ArtGallery/Features/Map/MapScreen.swift` |
+| 지도 화면 / 핀과 작품 목록 / 아래쪽 장소 목록 | `ArtGallery/Features/Map/`의 `MapScreen.swift` / `MapPins.swift` / `PlaceStrip.swift` |
+| 넘긴 방문을 다시 제안하지 않기, 모든 사진 다시 확인하기 | `GalleryCore/…/VisitPlanner.swift`의 `pending`, `ArtGallery/Analysis/LibraryScanner.swift` |
+| 그림의 일부만 찍은 사진 | `ArtworkMatcher.swift`의 `tiles`·`compare`, 전체 그림 보여 주기: `ArtGallery/Features/Artwork/WholePictureView.swift` |
 | 어떤 작품인지 찾기 | `ArtGallery/Analysis/ArtworkCatalog.swift`(찾기), `ArtworkMatcher.swift`(그림 비교), `CatalogStore.swift`(받은 자료 보관) (정확도 시험: `tools/artindex/`) |
 | 화면 | `ArtGallery/Features/` 안의 기능별 폴더 |
 | 색, 공통 부품, 잠금, 기록 파일 보호 | `ArtGallery/App/` (보호: `DataProtection.swift`) |
