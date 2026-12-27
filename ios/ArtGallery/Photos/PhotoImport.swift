@@ -1,10 +1,9 @@
-// 고른 사진을 "저장 전 초안"으로 바꾸고, 확인이 끝나면 작품으로 저장합니다.
+// 고른 사진을 "저장 전 초안"으로 바꿉니다. 종류 구분과 명판 읽기는 PhotoReading, 저장은 ArtworkSaving에 있습니다.
 import Foundation
 import GalleryCore
 import ImageIO
 import Photos
 import PhotosUI
-import SwiftData
 import SwiftUI
 
 struct DraftPhoto: Identifiable, Sendable {
@@ -75,75 +74,5 @@ enum PhotoImport {
         guard let latitude = gps?[kCGImagePropertyGPSLatitude] as? Double, let longitude = gps?[kCGImagePropertyGPSLongitude] as? Double else { return nil }
         return Coordinate(latitude: gps?[kCGImagePropertyGPSLatitudeRef] as? String == "S" ? -latitude : latitude,
                           longitude: gps?[kCGImagePropertyGPSLongitudeRef] as? String == "W" ? -longitude : longitude)
-    }
-
-    // MARK: 자동 구분
-
-    /// 사진 종류를 정합니다. 명판인지 보고, 앞 작품과 거의 같으면 추가 컷으로 봅니다.
-    static func classify(_ drafts: [DraftPhoto]) async -> [PhotoKind] {
-        await Task.detached(priority: .userInitiated) {
-            var previous: (image: CGImage, date: Date?)?
-            return drafts.map { draft in
-                guard let image = UIImage(data: draft.preview)?.cgImage else { return draft.kind }
-                if let signals = try? VisionAnalyzer.signals(of: image), PhotoClassifier.kind(for: signals) == .label { return .label }
-                if let previous, let now = draft.takenAt, let before = previous.date,
-                   let distance = try? VisionAnalyzer.distance(previous.image, image),
-                   PhotoClassifier.isDetail(distance: distance, seconds: now.timeIntervalSince(before)) { return .detail }
-                previous = (image, draft.takenAt)
-                return .art
-            }
-        }.value
-    }
-
-    static func readLabel(_ preview: Data) async -> String {
-        await Task.detached(priority: .userInitiated) {
-            guard let image = UIImage(data: preview)?.cgImage else { return "" }
-            return (try? VisionAnalyzer.readText(in: image)) ?? ""
-        }.value
-    }
-
-    // MARK: 저장
-
-    /// 작품 옆에 작게 찍힌 명판까지 읽을 수 있도록 원본에 가까운 크기로 봅니다.
-    private static func readText(_ photo: DraftPhoto) async -> String {
-        if let asset = AssetLoader.asset(photo.assetID), let image = await AssetLoader.image(for: asset, maxPixels: 3500, network: true)?.cgImage {
-            return await Task.detached(priority: .userInitiated) { (try? VisionAnalyzer.readText(in: image)) ?? "" }.value
-        }
-        return await readLabel(photo.preview)
-    }
-
-    /// 묶음마다 작품 하나를 만들고 명판의 글로 제목·작가를 채웁니다.
-    @MainActor @discardableResult
-    static func save(_ drafts: [DraftPhoto], place: Place?, exhibition: Exhibition?, in context: ModelContext) async throws -> [Artwork] {
-        var saved: [Artwork] = []
-        for bundle in bundlePhotos(drafts.filter(\.isIncluded), kind: \.kind) {
-            var texts: [String] = []
-            for photo in bundle where photo.kind == .label { texts.append(await readText(photo)) }
-
-            let main = bundle.first { $0.kind == .art } ?? bundle[0]
-            var label = await OnDeviceWriter.parseLabel(texts.first ?? "")
-            if texts.isEmpty, main.chosen == nil {
-                // 명판을 따로 찍지 않았으면 작품 사진 안의 명판을 찾아봅니다. 작가나 재료까지 읽힐 때만 믿습니다.
-                let text = await readText(main)
-                let parsed = LabelParser.parse(text)
-                if !parsed.title.isEmpty, !parsed.artist.isEmpty || !parsed.medium.isEmpty {
-                    texts = [text]
-                    label = parsed
-                }
-            }
-            let artwork = Artwork(takenAt: main.takenAt, place: place, exhibition: exhibition)
-            context.insert(artwork)
-            for (order, draft) in bundle.enumerated() {
-                let photo = ArtPhoto(draft: draft, order: order)
-                context.insert(photo)
-                photo.artwork = artwork
-            }
-            artwork.labelText = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
-            artwork.fillEmpty(from: label) // 명판이 가장 정확하므로 먼저 채웁니다.
-            if let work = main.chosen { artwork.fillEmpty(from: work) }
-            saved.append(artwork)
-        }
-        try context.save()
-        return saved
     }
 }

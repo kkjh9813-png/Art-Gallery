@@ -20,10 +20,15 @@
 | 사진 내용 분석(Vision) | `ArtGallery/Analysis/VisionAnalyzer.swift` |
 | 사진 보관함·권한·원본 재연결 | `ArtGallery/Photos/` |
 | 저장하는 자료, iCloud 동기화 스위치 | `ArtGallery/Models/` |
-| 위키백과·기기 안 AI 설명 | `ArtGallery/Explain/` |
-| 어떤 작품인지 찾기 | `ArtGallery/Analysis/ArtworkCatalog.swift`, `ArtworkMatcher.swift` (정확도 시험: `tools/artindex/`) |
+| 인터넷 요청(모두 이곳을 지남) | `ArtGallery/Net/WebClient.swift` |
+| 위키백과·기기 안 AI 설명 | `ArtGallery/Explain/` (쓰는 순서: `ArtworkWriter.swift`, 위키백과: `WikipediaClient.swift`) |
+| 사진 불러오기 / 작품·명판 구분과 글 읽기 / 작품으로 저장 | `ArtGallery/Photos/PhotoImport.swift` / `PhotoReading.swift` / `ArtworkSaving.swift` |
+| 여러 장소 사진을 묶음으로 나누기 | `ArtGallery/Features/Discover/DraftGroups.swift` |
+| 저장 전 확인 화면 / 준비 과정 / 저장 과정 / 사진 한 줄 / 기다리는 화면 | `ArtGallery/Features/Discover/`의 `DraftReviewView.swift` / `DraftLoader.swift` / `DraftSaving.swift` / `DraftRow.swift` / `WorkingView.swift` |
+| 지도 | `ArtGallery/Features/Map/MapScreen.swift` |
+| 어떤 작품인지 찾기 | `ArtGallery/Analysis/ArtworkCatalog.swift`(찾기), `ArtworkMatcher.swift`(그림 비교), `CatalogStore.swift`(받은 자료 보관) (정확도 시험: `tools/artindex/`) |
 | 화면 | `ArtGallery/Features/` 안의 기능별 폴더 |
-| 색, 공통 부품, 잠금 | `ArtGallery/App/` |
+| 색, 공통 부품, 잠금, 기록 파일 보호 | `ArtGallery/App/` (보호: `DataProtection.swift`) |
 
 `GalleryCore`는 Apple 전용 기능을 쓰지 않는 규칙 모음이라 화면과 따로 시험할 수 있습니다: `cd ios/GalleryCore && swift test`
 

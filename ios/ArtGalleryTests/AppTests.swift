@@ -94,6 +94,37 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), Data("기록".utf8))
     }
 
+    func testRetryAfterFailureDoesNotSaveTwice() async throws {
+        struct Full: Error {}
+        var groups = ["a", "b", "c"].map { DraftGroup(drafts: [draft(plainImage(), .art, id: $0)]) }
+        var isFull = true
+        func saveGroup(_ group: DraftGroup) async throws -> [Artwork] {
+            if isFull, group.drafts[0].assetID == "b" { throw Full() }
+            return try await PhotoImport.save(group.drafts, place: nil, exhibition: nil, in: context)
+        }
+        let first = await DraftSaving.save(&groups, progress: { _, _ in }, saveGroup: saveGroup)
+        XCTAssertFalse(first.isComplete)
+        XCTAssertEqual(groups.map { $0.drafts[0].assetID }, ["b", "c"])
+        isFull = false
+        let second = await DraftSaving.save(&groups, progress: { _, _ in }, saveGroup: saveGroup)
+        XCTAssertTrue(second.isComplete)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ArtPhoto>()).compactMap(\.localID).sorted(), ["a", "b", "c"])
+    }
+
+    /// 설명을 쓰는 중에 "알아보기"를 눌러도 작품 찾기를 건너뛰지 않는다
+    func testIdentifyIsRememberedPerArtwork() async throws {
+        UserDefaults.standard.set(false, forKey: SettingKey.lookUp) // 인터넷 없이
+        defer { UserDefaults.standard.removeObject(forKey: SettingKey.lookUp) }
+        let saved = try await PhotoImport.save([draft(plainImage(), .art, id: "a"), draft(plainImage(), .art, id: "b")], place: nil, exhibition: nil, in: context)
+        let writer = ArtworkWriter()
+        writer.enqueue([saved[0]])
+        writer.enqueue([saved[1]], identify: true)
+        for _ in 0..<600 where writer.isWorking { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertFalse(writer.isWorking)
+        XCTAssertNil(writer.guesses[saved[0].uuid])
+        XCTAssertNotNil(writer.guesses[saved[1].uuid])
+    }
+
     func testChosenWorkFillsDetails() async throws {
         var item = draft(plainImage(), .art, id: "a")
         item.chosen = CatalogWork(id: "Q1", title: "수련", artist: "클로드 모네", year: "1906년", medium: "캔버스에 유채")

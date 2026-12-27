@@ -9,7 +9,9 @@ final class ArtworkWriter {
     private(set) var current: UUID?
     private(set) var total = 0
     private(set) var done = 0
-    private var queue: [Artwork] = []
+    private struct Job { let artwork: Artwork; var identify: Bool }
+    private var queue: [Job] = []
+    private var isIdentifying = false
     /// 확신하지 못해 사용자에게 물어볼 후보. 빈 목록이면 비슷한 작품을 찾지 못했다는 뜻입니다.
     private(set) var guesses: [UUID: [CatalogWork]] = [:]
 
@@ -17,13 +19,17 @@ final class ArtworkWriter {
 
     /// - Parameter identify: 도감에서 먼저 찾아볼지. 이미 저장한 작품을 다시 알아볼 때 씁니다.
     func enqueue(_ artworks: [Artwork], identify: Bool = false) {
-        let waiting = Set(queue.map(\.uuid))
-        let new = artworks.filter { !waiting.contains($0.uuid) && $0.uuid != current }
-        queue += new
-        total += new.count
-        guard current == nil, !queue.isEmpty else { return }
-        current = queue[0].uuid
-        Task { await run(identify: identify) }
+        for artwork in artworks {
+            if let index = queue.firstIndex(where: { $0.artwork.uuid == artwork.uuid }) {
+                if identify { queue[index].identify = true } // 이미 줄을 섰으면 할 일만 더합니다.
+            } else if artwork.uuid != current || (identify && !isIdentifying) {
+                queue.append(Job(artwork: artwork, identify: identify))
+                total += 1
+            }
+        }
+        guard current == nil, let first = queue.first else { return }
+        current = first.artwork.uuid
+        Task { await run() }
     }
 
     /// 후보 중 하나를 고르면 정보를 채우고 설명을 씁니다.
@@ -40,12 +46,13 @@ final class ArtworkWriter {
         guesses = [:]
     }
 
-    private func run(identify: Bool) async {
+    private func run() async {
         while !queue.isEmpty {
-            let artwork = queue.removeFirst()
+            let job = queue.removeFirst(), artwork = job.artwork
             guard artwork.modelContext != nil, !artwork.isDeleted else { done += 1; continue }
             current = artwork.uuid
-            await fill(artwork, identify: identify)
+            isIdentifying = job.identify
+            await fill(artwork, identify: job.identify)
             done += 1
         }
         current = nil
@@ -61,7 +68,7 @@ final class ArtworkWriter {
             guard artwork.modelContext != nil else { return }
             if let work = found.best { artwork.fillEmpty(from: work) } else { guesses[artwork.uuid] = found.candidates }
         }
-        if artwork.background.isEmpty, let article = await ArtworkCatalog.shared.article(id: artwork.catalogID, title: artwork.title, artist: artwork.artist),
+        if artwork.background.isEmpty, let article = await WikipediaClient.article(id: artwork.catalogID, title: artwork.title, artist: artwork.artist),
            artwork.modelContext != nil, artwork.background.isEmpty {
             artwork.background = article.summary
             artwork.backgroundSource = article.url.absoluteString
