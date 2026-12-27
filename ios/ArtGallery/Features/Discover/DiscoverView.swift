@@ -28,7 +28,17 @@ struct DiscoverView: View {
                 picked = []
             }
             .sheet(item: $review) { DraftReviewView(request: $0) }
+            .onAppear { if let drafts = DemoData.reviewDrafts, review == nil { review = ReviewRequest(source: .ready(drafts)) } }
         }
+    }
+
+    /// 한 번에 다루기 좋은 만큼(사진 120장 안팎)만 묶습니다.
+    private var firstBatch: [VisitSuggestion] {
+        var count = 0
+        return Array(scanner.suggestions.prefix { suggestion in
+            count += suggestion.photos.count
+            return count <= 120 || count == suggestion.photos.count
+        })
     }
 
     @ViewBuilder private var automatic: some View {
@@ -62,8 +72,14 @@ struct DiscoverView: View {
             }
             Section("찾은 방문 \(scanner.suggestions.count)개") {
                 if scanner.suggestions.isEmpty { Text(scanner.isScanning ? "찾는 중이에요." : "새로 찾은 방문이 없어요.").foregroundStyle(.secondary) }
+                if scanner.suggestions.count > 1 {
+                    let batch = firstBatch
+                    Button(batch.count == scanner.suggestions.count ? "모두 한 번에 등록하기" : "최근 \(batch.count)개 한 번에 등록하기", systemImage: "square.stack.3d.up") {
+                        review = ReviewRequest(source: .suggestions(batch))
+                    }
+                }
                 ForEach(scanner.suggestions) { suggestion in
-                    Button { review = ReviewRequest(source: .suggestion(suggestion)) } label: { SuggestionRow(suggestion: suggestion) }
+                    Button { review = ReviewRequest(source: .suggestions([suggestion])) } label: { SuggestionRow(suggestion: suggestion) }
                         .buttonStyle(.plain)
                         .swipeActions { Button("넘기기", role: .destructive) { Task { await scanner.dismiss(suggestion) } } }
                 }

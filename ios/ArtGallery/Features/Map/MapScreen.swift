@@ -60,10 +60,9 @@ struct MapScreen: View {
                 if let point = museum.coordinate { Marker(museum.name, systemImage: "building.columns", coordinate: point.location).tint(.gray) }
             }
         }
-        .onAppear {
-            guard region == nil, let start = startRegion else { return }
-            position = .region(start)
-        }
+        .mapStyle(.standard(elevation: .realistic)) // 멀리서 보면 지구본이 됩니다.
+        .onChange(of: pins.map(\.id), initial: true) { position = everything } // 새로 등록하면 다시 모두 보이게
+        .safeAreaInset(edge: .bottom) { if !pins.isEmpty { placeStrip } }
         .onMapCameraChange(frequency: .onEnd) { region = $0.region }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 8) {
@@ -81,22 +80,35 @@ struct MapScreen: View {
         .sheet(item: $opened) { PinSheet(pins: $0.pins) }
     }
 
-    /// 처음 보여 줄 범위. 여러 대륙에 걸쳐 한 화면에 담기 어려우면 가장 최근에 다녀온 나라를 보여 줍니다.
-    private var startRegion: MKCoordinateRegion? {
-        let visited = places.filter { $0.coordinate != nil && !($0.artworks ?? []).isEmpty }
-        func region(_ places: [Place]) -> MKCoordinateRegion? {
-            let points = places.compactMap(\.coordinate)
-            guard let south = points.map(\.latitude).min(), let north = points.map(\.latitude).max(),
-                  let west = points.map(\.longitude).min(), let east = points.map(\.longitude).max() else { return nil }
-            return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (south + north) / 2, longitude: (west + east) / 2),
-                                      span: MKCoordinateSpan(latitudeDelta: max((north - south) * 1.5, 0.05), longitudeDelta: max((east - west) * 1.5, 0.05)))
+    /// 등록한 곳이 모두 보이는 카메라. 여러 대륙이면 지구본으로 물러나서 보여 줍니다.
+    private var everything: MapCameraPosition {
+        guard let span = GeoSpan(covering: pins.map(\.coordinate)) else { return .automatic }
+        if span.longitudeDelta > 50 || span.latitudeDelta > 60 {
+            return .camera(MapCamera(centerCoordinate: span.center.location, distance: 32_000_000))
         }
-        guard let all = region(visited), all.span.longitudeDelta > 60 || all.span.latitudeDelta > 60 else { return region(visited) }
-        let latest = visited.max { lastVisit($0) < lastVisit($1) }
-        return region(visited.filter { $0.country == latest?.country })
+        return .region(MKCoordinateRegion(center: span.center.location, span: MKCoordinateSpan(latitudeDelta: max(span.latitudeDelta * 1.6, 0.02),
+                                                                                             longitudeDelta: max(span.longitudeDelta * 1.6, 0.02))))
     }
 
-    private func lastVisit(_ place: Place) -> Date { (place.artworks ?? []).compactMap(\.takenAt).max() ?? .distantPast }
+    private func showEverything() { withAnimation { position = everything } }
+
+    /// 등록한 곳 목록. 누르면 그곳으로 이동합니다.
+    private var placeStrip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                Button("모두 보기", systemImage: "globe.asia.australia", action: showEverything).buttonStyle(.borderedProminent)
+                ForEach(pins) { pin in
+                    Button("\(pin.title) \(pin.artworks.count)") {
+                        withAnimation { position = .region(MKCoordinateRegion(center: pin.coordinate.location, latitudinalMeters: 1500, longitudinalMeters: 1500)) }
+                    }
+                    .buttonStyle(.bordered).tint(.primary)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+        }
+        .scrollIndicators(.hidden)
+        .background(.regularMaterial)
+    }
 
     private var missingText: String? {
         let missing = places.filter { $0.coordinate == nil && !($0.artworks ?? []).isEmpty }.map(\.name)

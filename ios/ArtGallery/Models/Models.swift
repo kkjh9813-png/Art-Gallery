@@ -74,7 +74,8 @@ final class Artwork {
     var labelText: String = ""
     var note: String = ""
     var isFavorite: Bool = false
-    var isAIWritten: Bool = false
+    var isAIWritten: Bool = false     // 자동으로 채운 설명(직접 고치면 꺼집니다)
+    var catalogID: String = ""         // 도감에서 찾은 작품이면 위키데이터 번호
     var place: Place?
     var exhibition: Exhibition?
     @Relationship(deleteRule: .cascade, inverse: \ArtPhoto.artwork) var photos: [ArtPhoto]? = []
@@ -103,6 +104,20 @@ final class Artwork {
         if artist.isEmpty { artist = label.artist }
         if year.isEmpty { year = label.year }
         if medium.isEmpty { medium = label.medium }
+    }
+
+    func fillEmpty(from work: CatalogWork) {
+        if title.isEmpty { title = work.fullTitle }
+        if artist.isEmpty { artist = work.artist }
+        if year.isEmpty { year = work.year }
+        if medium.isEmpty { medium = work.medium }
+        if period.isEmpty { period = work.movement }
+        if about.isEmpty { about = work.factSentences; isAIWritten = !about.isEmpty }
+        if background.isEmpty, !work.summary.isEmpty {
+            background = work.summary
+            backgroundSource = work.url?.absoluteString ?? ""
+        }
+        catalogID = work.id
     }
 }
 

@@ -7,7 +7,17 @@ enum DemoData {
     #if DEBUG
     static var isRequested: Bool { CommandLine.arguments.contains("-demo") }
     static var opensDetail: Bool { UserDefaults.standard.string(forKey: "tab") == "detail" }
-    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap(AppTab.init(rawValue:)) ?? .library }
+    /// 저장 전 확인 화면 시험용(-tab review)
+    static var reviewDrafts: [DraftPhoto]? {
+        guard UserDefaults.standard.string(forKey: "tab") == "review" else { return nil }
+        let day = Date(timeIntervalSince1970: 1_754_742_720)
+        let spots: [(Double, Coordinate?, UIColor)] = [(0, .init(latitude: 48.8602, longitude: 2.3268), .systemPink), (10, nil, .systemOrange), (2880, .init(latitude: 51.5076, longitude: -0.0994), .systemGreen)]
+        return spots.enumerated().map { index, spot in
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 500)).image { area in spot.2.setFill(); area.fill(CGRect(x: 0, y: 0, width: 600, height: 500)) }
+            return DraftPhoto(assetID: "demo\(index)", takenAt: day.addingTimeInterval(spot.0 * 60), coordinate: spot.1, width: 600, height: 500, preview: image.jpegData(compressionQuality: 0.7)!)
+        }
+    }
+    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: $0 == "review" ? "discover" : $0) } ?? .library }
 
     @MainActor static func fillIfRequested(_ container: ModelContainer) {
         guard isRequested else { return }
@@ -48,6 +58,7 @@ enum DemoData {
     #else
     static let isRequested = false
     static let opensDetail = false
+    static let reviewDrafts: [DraftPhoto]? = nil
     static let startTab = AppTab.library
     static func fillIfRequested(_ container: ModelContainer) {}
     #endif

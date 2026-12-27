@@ -4,6 +4,7 @@ import SwiftData
 import SwiftUI
 
 struct LibraryView: View {
+    @Environment(ArtworkWriter.self) private var writer
     let openDiscover: () -> Void
     @Query(sort: \Artwork.takenAt, order: .reverse) private var artworks: [Artwork]
     @State private var filter = ArtworkFilter()
@@ -12,9 +13,18 @@ struct LibraryView: View {
 
     private var found: [Artwork] { artworks.filter { filter.matches($0.facts) } }
 
+    private var untitled: [Artwork] { artworks.filter { $0.title.isEmpty && $0.about.isEmpty } }
+
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
+                if writer.isWorking {
+                    HStack(spacing: 10) { ProgressView(); Text("작품 설명을 쓰고 있어요 (\(writer.done + 1)/\(writer.total))") }
+                        .font(.subheadline).foregroundStyle(.secondary).padding(.top, 8)
+                } else if !untitled.isEmpty {
+                    Button { writer.enqueue(untitled, identify: true) } label: { Label("제목 없는 작품 \(untitled.count)점 알아보기", systemImage: "sparkles") }
+                        .buttonStyle(.bordered).padding(.top, 8)
+                }
                 if !found.isEmpty { ArtworkGrid(artworks: found).padding() }
             }
             .overlay {

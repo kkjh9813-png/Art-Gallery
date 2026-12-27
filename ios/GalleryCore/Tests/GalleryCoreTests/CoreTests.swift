@@ -135,4 +135,42 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ViewingGuide.tips(medium: "", period: "").count, 2)
         XCTAssertTrue(ViewingGuide.tips(medium: "Oil on canvas", period: "")[0].contains("물감"))
     }
+
+    func testImportSplitsByPlaceAndDay() {
+        let tate = Coordinate(latitude: 51.5076, longitude: -0.0994), cafe = Coordinate(latitude: 37.60, longitude: 127.05)
+        func item(_ minutes: Double?, _ at: Coordinate?) -> ImportPhoto { ImportPhoto(id: UUID(), takenAt: minutes.map { base.addingTimeInterval($0 * 60) }, coordinate: at) }
+        let a = item(0, orsay), b = item(10, nil), c = item(60 * 24, orsay), d = item(60 * 48, tate), e = item(60 * 72, cafe), f = item(nil, nil), g = item(nil, orsay)
+        let groups = groupForImport([f, d, a, c, b, e, g], museums: MuseumDirectory.all)
+        XCTAssertEqual(groups.map { $0.museum?.name }, ["오르세 미술관", "오르세 미술관", "테이트 모던", nil, nil])
+        XCTAssertEqual(groups.map(\.ids), [[a.id, b.id, g.id], [c.id], [d.id], [e.id], [f.id]])
+        XCTAssertEqual(groupForImport([a, f], museums: MuseumDirectory.all).count, 1, "묶음이 하나면 날짜 없는 사진도 거기에")
+        XCTAssertEqual(groupForImport([f], museums: []).map(\.ids), [[f.id]])
+        XCTAssertTrue(groupForImport([], museums: []).isEmpty)
+    }
+
+    func testSpanCrossesPacificWhenShorter() throws {
+        let seoul = Coordinate(latitude: 37.5, longitude: 127), newYork = Coordinate(latitude: 40.7, longitude: -74)
+        let far = try XCTUnwrap(GeoSpan(covering: [seoul, newYork]))
+        XCTAssertEqual(far.longitudeDelta, 159, accuracy: 0.01)
+        XCTAssertEqual(far.center.longitude, -153.5, accuracy: 0.01)
+        let near = try XCTUnwrap(GeoSpan(covering: [seoul, orsay]))
+        XCTAssertEqual(near.center.longitude, (127 + 2.3268) / 2, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(GeoSpan(covering: [seoul])).longitudeDelta, 0, accuracy: 0.001)
+        XCTAssertNil(GeoSpan(covering: []))
+    }
+
+    func testLabelMergeRejectsInventedText() {
+        let text = "Water Lilies\nClaude Monet\nOil on canvas"
+        let merged = LabelParser.merge(ParsedLabel(title: "Water Lilies", artist: "Claude  Monet", year: "1906", medium: ""),
+                                       rules: ParsedLabel(title: "x", artist: "y", year: "", medium: "Oil on canvas"), source: text)
+        XCTAssertEqual(merged, ParsedLabel(title: "Water Lilies", artist: "Claude  Monet", year: "", medium: "Oil on canvas"))
+    }
+
+    func testCatalogWorkText() {
+        let work = CatalogWork(id: "Q1", title: "수련", originalTitle: "Water Lilies", artist: "클로드 모네", year: "1906년", language: "ko", article: "수련 (모네)")
+        XCTAssertEqual(work.fullTitle, "수련 (Water Lilies)")
+        XCTAssertEqual(work.factSentences, "클로드 모네의 1906년 작품입니다.")
+        XCTAssertEqual(work.url?.host, "ko.wikipedia.org")
+        XCTAssertEqual(CatalogWork(id: "Q2", title: "x").url?.absoluteString, "https://www.wikidata.org/wiki/Q2")
+    }
 }

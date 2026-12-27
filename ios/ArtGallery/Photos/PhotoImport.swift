@@ -17,6 +17,9 @@ struct DraftPhoto: Identifiable, Sendable {
     var kind: PhotoKind = .art
     var isIncluded = true
     var preview: Data
+    /// 도감에서 찾은 후보(가까운 순)와 고른 작품
+    var candidates: [CatalogWork] = []
+    var chosen: CatalogWork?
 }
 
 enum PhotoImport {
@@ -101,15 +104,33 @@ enum PhotoImport {
 
     // MARK: 저장
 
+    /// 작품 옆에 작게 찍힌 명판까지 읽을 수 있도록 원본에 가까운 크기로 봅니다.
+    private static func readText(_ photo: DraftPhoto) async -> String {
+        if let asset = AssetLoader.asset(photo.assetID), let image = await AssetLoader.image(for: asset, maxPixels: 3500, network: true)?.cgImage {
+            return await Task.detached(priority: .userInitiated) { (try? VisionAnalyzer.readText(in: image)) ?? "" }.value
+        }
+        return await readLabel(photo.preview)
+    }
+
     /// 묶음마다 작품 하나를 만들고 명판의 글로 제목·작가를 채웁니다.
     @MainActor @discardableResult
     static func save(_ drafts: [DraftPhoto], place: Place?, exhibition: Exhibition?, in context: ModelContext) async throws -> [Artwork] {
         var saved: [Artwork] = []
         for bundle in bundlePhotos(drafts.filter(\.isIncluded), kind: \.kind) {
             var texts: [String] = []
-            for photo in bundle where photo.kind == .label { texts.append(await readLabel(photo.preview)) }
+            for photo in bundle where photo.kind == .label { texts.append(await readText(photo)) }
 
             let main = bundle.first { $0.kind == .art } ?? bundle[0]
+            var label = await OnDeviceWriter.parseLabel(texts.first ?? "")
+            if texts.isEmpty, main.chosen == nil {
+                // 명판을 따로 찍지 않았으면 작품 사진 안의 명판을 찾아봅니다. 작가나 재료까지 읽힐 때만 믿습니다.
+                let text = await readText(main)
+                let parsed = LabelParser.parse(text)
+                if !parsed.title.isEmpty, !parsed.artist.isEmpty || !parsed.medium.isEmpty {
+                    texts = [text]
+                    label = parsed
+                }
+            }
             let artwork = Artwork(takenAt: main.takenAt, place: place, exhibition: exhibition)
             context.insert(artwork)
             for (order, draft) in bundle.enumerated() {
@@ -118,7 +139,8 @@ enum PhotoImport {
                 photo.artwork = artwork
             }
             artwork.labelText = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
-            artwork.fillEmpty(from: LabelParser.parse(texts.first ?? ""))
+            artwork.fillEmpty(from: label) // 명판이 가장 정확하므로 먼저 채웁니다.
+            if let work = main.chosen { artwork.fillEmpty(from: work) }
             saved.append(artwork)
         }
         try context.save()

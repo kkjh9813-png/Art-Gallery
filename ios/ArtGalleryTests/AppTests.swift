@@ -45,6 +45,41 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(LocationChoice(museum: MuseumDirectory.all[0]).resolve(in: context).place?.uuid, target.place?.uuid, "같은 장소를 두 번 만들지 않는다")
     }
 
+    func testMixedPhotosAreGroupedAndEditable() async throws {
+        func photo(_ minutes: Double, _ museum: Int?) -> DraftPhoto {
+            var item = draft(plainImage(), .art, id: "\(minutes)")
+            item.takenAt = item.takenAt?.addingTimeInterval(minutes * 60)
+            item.coordinate = museum.flatMap { MuseumDirectory.all[$0].coordinate }
+            return item
+        }
+        let far = try XCTUnwrap(MuseumDirectory.all.firstIndex { $0.name == "오르세 미술관" })
+        var groups = await DraftGroups.make([photo(0, 0), photo(5, nil), photo(9, 0), photo(4000, far)], in: context)
+        XCTAssertEqual(groups.map { $0.location.museum?.name }, [MuseumDirectory.all[0].name, "오르세 미술관"])
+        XCTAssertEqual(groups.map(\.drafts.count), [3, 1])
+
+        DraftGroups.split(&groups, at: groups[0].drafts[1].id)
+        XCTAssertEqual(groups.map(\.drafts.count), [1, 2, 1])
+        XCTAssertEqual(groups[1].location.museum, groups[0].location.museum, "나눠도 장소는 그대로")
+        DraftGroups.move(&groups, photo: groups[0].drafts[0].id, to: groups[2].id)
+        XCTAssertEqual(groups.map(\.drafts.count), [2, 2])
+        DraftGroups.mergeWithPrevious(&groups, groups[1].id)
+        XCTAssertEqual(groups.map(\.drafts.count), [4])
+
+        // 두 묶음에 같은 새 전시회를 적으면 하나만 만들어진다
+        var choice = LocationChoice(museum: MuseumDirectory.all[0])
+        choice.show = .new
+        choice.title = "기획전"
+        XCTAssertEqual(choice.resolve(in: context).exhibition?.uuid, choice.resolve(in: context).exhibition?.uuid)
+    }
+
+    func testChosenWorkFillsDetails() async throws {
+        var item = draft(plainImage(), .art, id: "a")
+        item.chosen = CatalogWork(id: "Q1", title: "수련", artist: "클로드 모네", year: "1906년", medium: "캔버스에 유채", summary: "연못을 그린 그림")
+        let saved = try await PhotoImport.save([item], place: nil, exhibition: nil, in: context)
+        XCTAssertEqual([saved[0].title, saved[0].artist, saved[0].year, saved[0].background], ["수련", "클로드 모네", "1906년", "연못을 그린 그림"])
+        XCTAssertFalse(saved[0].about.isEmpty)
+    }
+
     func testVisionTellsLabelFromPicture() throws {
         let label = try VisionAnalyzer.signals(of: XCTUnwrap(UIImage(data: labelImage())?.cgImage))
         let plain = try VisionAnalyzer.signals(of: XCTUnwrap(UIImage(data: plainImage())?.cgImage))

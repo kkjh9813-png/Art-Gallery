@@ -59,6 +59,18 @@ public enum LabelParser {
         return result
     }
 
+    /// AI가 나눈 결과에서 명판에 실제로 있는 글자만 받아들이고, 나머지는 규칙으로 나눈 값을 씁니다.
+    public static func merge(_ guess: ParsedLabel, rules: ParsedLabel, source: String) -> ParsedLabel {
+        func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let all = key(source)
+        func pick(_ value: String, _ fallback: String) -> String {
+            let tidied = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !key(tidied).isEmpty && all.contains(key(tidied)) ? tidied : fallback
+        }
+        return ParsedLabel(title: pick(guess.title, rules.title), artist: pick(guess.artist, rules.artist),
+                           year: pick(guess.year, rules.year), medium: pick(guess.medium, rules.medium))
+    }
+
     private static func isLife(_ line: String) -> Bool {
         // '1888-1889'처럼 차이가 작으면 생몰 연도가 아니라 제작 기간입니다.
         guard line.count <= 80, let range = line.range(of: lifePattern, options: [.regularExpression, .caseInsensitive]) else { return false }

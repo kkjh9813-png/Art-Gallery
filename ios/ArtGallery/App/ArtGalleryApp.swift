@@ -6,6 +6,7 @@ struct ArtGalleryApp: App {
     private let container: ModelContainer
     @State private var library = PhotoLibrary()
     @State private var scanner: LibraryScanner
+    @State private var writer = ArtworkWriter()
 
     init() {
         do {
@@ -22,6 +23,7 @@ struct ArtGalleryApp: App {
             LockGate { RootView() }
                 .environment(library)
                 .environment(scanner)
+                .environment(writer)
                 .tint(Theme.accent)
         }
         .modelContainer(container)

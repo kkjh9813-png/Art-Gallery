@@ -37,7 +37,11 @@ struct LocationChoice {
         case .none: return (place, nil)
         case .existing(let id): return (place, place.exhibitions?.first { $0.uuid == id })
         case .new:
-            let exhibition = Exhibition(title: title.trimmingCharacters(in: .whitespaces), startDate: hasPeriod ? calendarDay(start) : nil,
+            let name = title.trimmingCharacters(in: .whitespaces)
+            if let same = place.exhibitions?.first(where: { $0.title == name && (!hasPeriod || ($0.startDate == calendarDay(start) && $0.endDate == calendarDay(end))) }) {
+                return (place, same) // 여러 묶음에 같은 전시회를 적었으면 하나로 씁니다.
+            }
+            let exhibition = Exhibition(title: name, startDate: hasPeriod ? calendarDay(start) : nil,
                                         endDate: hasPeriod ? calendarDay(end) : nil, place: place)
             context.insert(exhibition)
             return (place, exhibition)
@@ -49,6 +53,7 @@ struct LocationSection: View {
     @Binding var choice: LocationChoice
     /// 사진이 찍힌 위치. 가까운 미술관을 찾는 데 씁니다.
     let near: Coordinate?
+    var header = "어디서 보았나요?"
     @Query private var places: [Place]
     @State private var isPicking = false
 
@@ -57,7 +62,7 @@ struct LocationSection: View {
     }
 
     var body: some View {
-        Section("어디서 보았나요?") {
+        Section(header) {
             Button { isPicking = true } label: {
                 HStack {
                     Text(choice.museum?.name ?? "장소 고르기")

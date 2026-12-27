@@ -36,3 +36,23 @@ public func clusterPins<Pin>(_ pins: [Pin], radius: Double, at coordinate: (Pin)
     }
     return clusters.map(\.pins)
 }
+
+/// 여러 장소가 모두 들어가는 범위. 태평양을 건너는 편이 짧으면 그쪽으로 잡습니다.
+public struct GeoSpan: Equatable, Sendable {
+    public var center: Coordinate
+    public var latitudeDelta: Double
+    public var longitudeDelta: Double
+
+    public init?(covering points: [Coordinate]) {
+        guard let south = points.map(\.latitude).min(), let north = points.map(\.latitude).max() else { return nil }
+        // 경도를 한 바퀴 돌며 가장 넓게 비어 있는 틈을 찾고, 그 반대쪽을 화면에 담습니다.
+        let lines = points.map(\.longitude).sorted()
+        var widest = lines[0] + 360 - lines[lines.count - 1], start = lines[0]
+        for (a, b) in zip(lines, lines.dropFirst()) where b - a > widest { widest = b - a; start = b }
+        longitudeDelta = 360 - widest
+        latitudeDelta = north - south
+        var middle = start + longitudeDelta / 2
+        if middle > 180 { middle -= 360 }
+        center = Coordinate(latitude: (south + north) / 2, longitude: middle)
+    }
+}

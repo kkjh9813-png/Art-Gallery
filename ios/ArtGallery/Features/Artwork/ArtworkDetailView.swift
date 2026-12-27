@@ -11,7 +11,8 @@ struct ArtworkDetailView: View {
     @State private var selected: UUID?
     @State private var sheet: Sheet?
     @State private var isDeleting = false
-    @State private var isWriting = false
+    @Environment(ArtworkWriter.self) private var writer
+    private var isWriting: Bool { writer.current == artwork.uuid }
     @State private var message: String?
 
     private enum Sheet: String, Identifiable { case edit, wiki, zoom, photo; var id: String { rawValue } }
@@ -124,16 +125,18 @@ struct ArtworkDetailView: View {
     }
 
     @ViewBuilder private var stories: some View {
-        if OnDeviceWriter.isAvailable, !artwork.labelText.isEmpty || !artwork.background.isEmpty {
-            Button { Task { await write() } } label: {
-                if isWriting { ProgressView() } else { Label("기기 안의 AI로 설명 쓰기", systemImage: "sparkles") }
+        if isWriting {
+            HStack(spacing: 10) { ProgressView(); Text("작품을 살펴보고 설명을 쓰고 있어요") }.foregroundStyle(.secondary)
+        } else if artwork.title.isEmpty || OnDeviceWriter.isAvailable {
+            Button { writer.enqueue([artwork], identify: true) } label: {
+                Label(artwork.title.isEmpty ? "어떤 작품인지 알아보기" : "설명 다시 쓰기", systemImage: "sparkles")
             }
-            .buttonStyle(.bordered).disabled(isWriting)
+            .buttonStyle(.bordered)
         }
         if !artwork.about.isEmpty {
             section("작품 설명") {
                 Text(artwork.about)
-                if artwork.isAIWritten { Text("기기 안의 AI가 명판과 위키백과 글을 바탕으로 썼습니다. 틀릴 수 있어요.").font(.caption).foregroundStyle(.secondary) }
+                if artwork.isAIWritten { Text("아이폰 안에서 자동으로 쓴 설명입니다. 틀릴 수 있어요.").font(.caption).foregroundStyle(.secondary) }
             }
         }
         section("이렇게 보세요") {
@@ -168,19 +171,5 @@ struct ArtworkDetailView: View {
         guard !text.isEmpty else { message = "명판에서 글을 찾지 못했어요."; return }
         artwork.labelText = text
         artwork.fillEmpty(from: LabelParser.parse(texts.first ?? ""))
-    }
-
-    private func write() async {
-        isWriting = true
-        defer { isWriting = false }
-        do {
-            guard let guide = try await OnDeviceWriter.write(title: artwork.title, artist: artwork.artist, label: artwork.labelText, background: artwork.background) else { return }
-            // 직접 쓴 글은 그대로 두고, 비어 있거나 전에 AI가 쓴 글만 바꿉니다.
-            if artwork.about.isEmpty || artwork.isAIWritten { artwork.about = guide.about; artwork.isAIWritten = true }
-            if artwork.features.isEmpty || artwork.isAIWritten { artwork.features = guide.features }
-            if artwork.lookFor.isEmpty || artwork.isAIWritten { artwork.lookFor = guide.lookFor }
-        } catch {
-            message = "설명을 쓰지 못했어요. 잠시 후 다시 시도해 주세요."
-        }
     }
 }
