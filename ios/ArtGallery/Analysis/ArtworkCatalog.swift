@@ -66,10 +66,10 @@ actor ArtworkCatalog {
         let missing = wanted.filter { seen.insert($0.id).inserted }
         guard !missing.isEmpty else { return }
 
-        var done = 0, failures = 0, next = missing.startIndex
+        var done = 0, failures = 0, isStopped = false, next = missing.startIndex
         await withTaskGroup(of: (String, ArtworkMatcher.Vector?).self) { group in
             func add() {
-                guard next < missing.endIndex, failures < 12 else { return } // 인터넷이 끊겼거나 제한에 걸리면 그만둡니다.
+                guard next < missing.endIndex, failures < 12, !isStopped else { return } // 인터넷이 끊겼거나 제한에 걸리면 그만둡니다.
                 let entry = missing[next], fetch = fetch
                 next += 1
                 group.addTask { (entry.id, await Self.vector(of: entry, fetch: fetch)) }
@@ -79,7 +79,7 @@ actor ArtworkCatalog {
                 done += 1
                 if let vector { vectors?[id] = vector; failures = 0 } else { failures += 1 }
                 await progress(done, missing.count)
-                if Task.isCancelled { failures = .max }
+                if Task.isCancelled { isStopped = true }
                 add()
             }
         }
