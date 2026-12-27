@@ -75,8 +75,8 @@ jobs:
           for tab in library settings detail review; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             # 느린 맥에서는 첫 화면이 늦게 뜹니다. 하얀 화면이면 더 기다리고, 끝내 안 뜨면 실패로 봅니다.
-            for try in $(seq 1 12); do
-              sleep $([ $tab = review ] && echo 40 || echo 5)
+            for try in $(seq 1 8); do
+              sleep $([ $tab = review ] && echo 25 || echo 5)
               xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
               sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$tab.png" --out "$TMPDIR/$tab.jpg" > /dev/null
               SIZE=$(stat -f %z "$TMPDIR/$tab.jpg")
@@ -84,7 +84,11 @@ jobs:
               [ "$SIZE" -gt 14000 ] && break
             done
             echo "SHOT $tab $(base64 -i "$TMPDIR/$tab.jpg")"
-            [ "$SIZE" -gt 14000 ] || BLANK=1
+            if [ "$SIZE" -le 14000 ]; then # 무엇을 기다리다 멈췄는지 남깁니다.
+              BLANK=1
+              sample "$(pgrep -x ArtGallery | head -1)" 2 -file "$TMPDIR/stuck.txt" > /dev/null 2>&1 || true
+              grep -vE "^ *$" "$TMPDIR/stuck.txt" | cut -c1-170 | head -260
+            fi
           done
           [ -z "$BLANK" ]
       - uses: actions/upload-artifact@v4
