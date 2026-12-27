@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 45
     defaults:
@@ -72,6 +72,15 @@ jobs:
           name: screenshots
           path: ios/shots
           retention-days: 7
+
+  ipa:
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
       - name: 아이폰용 앱 파일(IPA) 만들기
         run: |
           bash archive.sh

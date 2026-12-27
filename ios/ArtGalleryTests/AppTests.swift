@@ -84,6 +84,8 @@ final class AppTests: XCTestCase {
     func testCatalogFindsPhotographedPainting() async throws {
         func painting(_ seed: Int) -> UIImage {
             UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).image { area in
+                UIColor(red: 0.93, green: 0.88, blue: 0.75, alpha: 1).setFill() // 칠하지 않으면 투명해서 놓인 곳마다 다른 그림이 됩니다.
+                area.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
                 for i in 0..<60 {
                     UIColor(hue: CGFloat((i * 37 + seed * 91) % 100) / 100, saturation: 0.8, brightness: 0.9, alpha: 1).setFill()
                     let box = CGRect(x: (i * 83 * seed) % 380, y: (i * 47 + seed * 60) % 280, width: 20 + (i * seed * 7) % 90, height: 15 + (i * 13) % 60)
