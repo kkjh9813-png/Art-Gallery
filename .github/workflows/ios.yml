@@ -86,16 +86,18 @@ jobs:
           for tab in library settings detail review; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             # 느린 맥에서는 첫 화면이 늦게 뜹니다. 하얀 화면이면 더 기다리고, 끝내 안 뜨면 실패로 봅니다.
-            for try in $(seq 1 8); do
+            # 사진 추가 화면은 그림을 다 받고(최대 3분) 확인 화면이 뜰 때까지 기다립니다. 진행 중인 화면은 크기가 작습니다.
+            NEED=$([ $tab = review ] && echo 22000 || echo 14000)
+            for try in $(seq 1 $([ $tab = review ] && echo 16 || echo 8)); do
               sleep $([ $tab = review ] && echo 25 || echo 5)
               xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
               sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$tab.png" --out "$TMPDIR/$tab.jpg" > /dev/null
               SIZE=$(stat -f %z "$TMPDIR/$tab.jpg")
               echo "DRAWN $tab try $try size $SIZE"
-              [ "$SIZE" -gt 14000 ] && break
+              [ "$SIZE" -gt "$NEED" ] && break
             done
             echo "SHOT $tab $(base64 -i "$TMPDIR/$tab.jpg")"
-            if [ "$SIZE" -le 14000 ]; then # 무엇을 기다리다 멈췄는지 남깁니다.
+            if [ "$SIZE" -le "$NEED" ]; then # 무엇을 기다리다 멈췄는지 남깁니다.
               BLANK=1
               sample "$(pgrep -x ArtGallery | head -1)" 2 -file "$TMPDIR/stuck.txt" > /dev/null 2>&1 || true
               grep -vE "^ *$" "$TMPDIR/stuck.txt" | cut -c1-170 | head -260
