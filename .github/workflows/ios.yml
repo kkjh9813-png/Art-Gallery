@@ -55,7 +55,7 @@ jobs:
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
-          for tab in detail library review map; do
+          for tab in library working review map; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             sleep 5
             xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"

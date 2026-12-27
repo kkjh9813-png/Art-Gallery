@@ -9,7 +9,9 @@ enum DemoData {
     static var opensDetail: Bool { UserDefaults.standard.string(forKey: "tab") == "detail" }
     /// 저장 전 확인 화면 시험용(-tab review)
     static var reviewDrafts: [DraftPhoto]? {
-        guard UserDefaults.standard.string(forKey: "tab") == "review" else { return nil }
+        let tab = UserDefaults.standard.string(forKey: "tab")
+        if tab == "working" { return [] }
+        guard tab == "review" else { return nil }
         let day = Date(timeIntervalSince1970: 1_754_742_720)
         let spots: [(Double, Coordinate?, UIColor)] = [(0, .init(latitude: 48.8602, longitude: 2.3268), .systemPink), (10, nil, .systemOrange), (2880, .init(latitude: 51.5076, longitude: -0.0994), .systemGreen)]
         return spots.enumerated().map { index, spot in
@@ -17,7 +19,7 @@ enum DemoData {
             return DraftPhoto(assetID: "demo\(index)", takenAt: day.addingTimeInterval(spot.0 * 60), coordinate: spot.1, width: 600, height: 500, preview: image.jpegData(compressionQuality: 0.7)!)
         }
     }
-    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: $0 == "review" ? "discover" : $0) } ?? .library }
+    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working"].contains($0) ? "discover" : $0) } ?? .library }
 
     @MainActor static func fillIfRequested(_ container: ModelContainer) {
         guard isRequested else { return }

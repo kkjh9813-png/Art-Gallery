@@ -45,7 +45,7 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("내 작품")
-            .searchable(text: $filter.text, prompt: "제목, 작가, 명판 내용")
+            .searchable(text: $filter.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "제목, 작가, 명판 내용")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     FavoriteButton(isOn: $filter.favoritesOnly).accessibilityLabel("즐겨찾기만 보기")

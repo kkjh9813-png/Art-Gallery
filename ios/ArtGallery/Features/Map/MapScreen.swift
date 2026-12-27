@@ -62,7 +62,7 @@ struct MapScreen: View {
         }
         .mapStyle(.standard(elevation: .realistic)) // 멀리서 보면 지구본이 됩니다.
         .onChange(of: pins.map(\.id), initial: true) { position = everything } // 새로 등록하면 다시 모두 보이게
-        .safeAreaInset(edge: .bottom) { if !pins.isEmpty { placeStrip } }
+        .safeAreaInset(edge: .bottom) { if !pins.isEmpty { overview } }
         .onMapCameraChange(frequency: .onEnd) { region = $0.region }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 8) {
@@ -81,7 +81,9 @@ struct MapScreen: View {
     }
 
     /// 등록한 곳이 모두 보이는 카메라. 여러 대륙이면 지구본으로 물러나서 보여 줍니다.
-    private var everything: MapCameraPosition {
+    private var everything: MapCameraPosition { camera(for: pins) }
+
+    private func camera(for pins: [Pin]) -> MapCameraPosition {
         guard let span = GeoSpan(covering: pins.map(\.coordinate)) else { return .automatic }
         if span.longitudeDelta > 50 || span.latitudeDelta > 60 {
             return .camera(MapCamera(centerCoordinate: span.center.location, distance: 32_000_000))
@@ -90,23 +92,41 @@ struct MapScreen: View {
                                                                                              longitudeDelta: max(span.longitudeDelta * 1.6, 0.02))))
     }
 
+    private var countries: [(name: String, pins: [Pin])] {
+        Dictionary(grouping: pins) { $0.place.country }.map { ($0.key.isEmpty ? "나라 미정" : $0.key, $0.value) }.sorted { $0.pins.count > $1.pins.count }
+    }
+
     private func showEverything() { withAnimation { position = everything } }
 
-    /// 등록한 곳 목록. 누르면 그곳으로 이동합니다.
-    private var placeStrip: some View {
+    /// 등록한 곳을 한눈에: 나라가 여럿이면 나라별 작은 지도, 하나면 장소 이름을 나란히 보여 줍니다.
+    private var overview: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                Button("모두 보기", systemImage: "globe.asia.australia", action: showEverything).buttonStyle(.borderedProminent)
-                ForEach(pins) { pin in
-                    Button("\(pin.title) \(pin.artworks.count)") {
-                        withAnimation { position = .region(MKCoordinateRegion(center: pin.coordinate.location, latitudinalMeters: 1500, longitudinalMeters: 1500)) }
+            LazyHStack(spacing: 10) {
+                Button(action: showEverything) { Label("모두 보기", systemImage: "globe.asia.australia") }.buttonStyle(.borderedProminent)
+                if countries.count > 1 {
+                    ForEach(countries, id: \.name) { country in
+                        Button { withAnimation { position = camera(for: country.pins) } } label: {
+                            VStack(spacing: 3) {
+                                Map(initialPosition: camera(for: country.pins), interactionModes: []) {
+                                    ForEach(country.pins) { Marker("", coordinate: $0.coordinate.location).tint(Theme.accent) }
+                                }
+                                .mapControlVisibility(.hidden).allowsHitTesting(false)
+                                .frame(width: 128, height: 84).clipShape(.rect(cornerRadius: 8))
+                                Text("\(country.name) \(Set(country.pins.map(\.place.uuid)).count)곳").font(.caption.bold())
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.bordered).tint(.primary)
+                } else {
+                    ForEach(pins) { pin in
+                        Button("\(pin.title) \(pin.artworks.count)") { withAnimation { position = camera(for: [pin]) } }.buttonStyle(.bordered).tint(.primary)
+                    }
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
         }
         .scrollIndicators(.hidden)
+        .frame(height: countries.count > 1 ? 124 : 52)
         .background(.regularMaterial)
     }
 

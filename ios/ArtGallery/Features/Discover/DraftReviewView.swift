@@ -76,7 +76,9 @@ struct DraftReviewView: View {
         guard groups.isEmpty else { return }
         var loaded: [DraftPhoto] = []
         switch request.source {
-        case .ready(let drafts): loaded = drafts
+        case .ready(let drafts):
+            loaded = drafts
+            if drafts.isEmpty { step = ("어떤 작품인지 찾아보고 있어요", 2, 8); return }
         case .suggestions(let suggestions):
             let photos = suggestions.flatMap(\.photos)
             for (index, photo) in photos.enumerated() {
@@ -164,12 +166,14 @@ private struct DraftRow<Move: View>: View {
                     if draft.kind == .art { workMenu }
                     Text(DateText.dayTime(draft.takenAt, timeZoneID: timeZoneID)).font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 0)
-                move
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Toggle("넣기", isOn: $draft.isIncluded).labelsHidden()
             }
-            Picker("종류", selection: $draft.kind) { ForEach(PhotoKind.allCases) { Text($0.name).tag($0) } }
-                .pickerStyle(.segmented).disabled(!draft.isIncluded)
+            HStack {
+                Picker("종류", selection: $draft.kind) { ForEach(PhotoKind.allCases) { Text($0.name).tag($0) } }
+                    .pickerStyle(.segmented).disabled(!draft.isIncluded)
+                move
+            }
         }
         .buttonStyle(.borderless)
     }
