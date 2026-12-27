@@ -38,7 +38,7 @@ struct ArtworkEditView: View {
                     Toggle("날짜 있음", isOn: $hasDate)
                     if hasDate { DatePicker("찍은 때", selection: $date).environment(\.timeZone, zone(location.museum?.timeZoneID)) }
                 }
-                LocationSection(choice: $location, near: nil)
+                LocationSection(choice: $location, near: nil, date: hasDate ? date : nil)
                 Section("작품 설명") { TextField("설명", text: $text.about, axis: .vertical) }
                 Section("부분별 의미 (한 줄에 \"부분: 뜻\")") { TextField("예: 다리: 일본 판화에 대한 관심", text: $text.parts, axis: .vertical) }
                 Section("특징 (한 줄에 하나씩)") { TextField("특징", text: $text.features, axis: .vertical) }

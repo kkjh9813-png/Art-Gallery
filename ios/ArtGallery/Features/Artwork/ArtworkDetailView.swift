@@ -31,7 +31,6 @@ struct ArtworkDetailView: View {
             .padding()
         }
         .scrollDismissesKeyboard(.interactively)
-        .defaultScrollAnchor(DemoData.opensDetail ? .center : nil) // 개발 중 화면 캡처용
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -65,7 +64,9 @@ struct ArtworkDetailView: View {
         if let current {
             VStack(alignment: .leading, spacing: 8) {
                 Button { sheet = .zoom } label: {
-                    PreviewImage(data: current.preview).scaledToFit().frame(maxWidth: .infinity, maxHeight: 460)
+                    PreviewImage(data: current.preview).scaledToFit()
+                        .overlay(alignment: .bottomLeading) { ExhibitionCaption(exhibition: artwork.exhibition).padding(8) }
+                        .frame(maxWidth: .infinity, maxHeight: 460)
                 }
                 .buttonStyle(.plain).accessibilityLabel("사진 크게 보기")
                 if artwork.sortedPhotos.count > 1 {

@@ -213,6 +213,37 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(PhotoClassifier.kind(for: plain), .art, "\(plain)")
     }
 
+    func testExhibitionIsFoundByDateAndPlace() async throws {
+        let busan = try XCTUnwrap(MuseumDirectory.all.first { $0.name == "부산현대미술관" })
+        let day = try XCTUnwrap(ISO8601DateFormatter().date(from: "2025-06-15T03:00:00Z"))
+        let asked = Asked()
+        let finder = ExhibitionFinder(key: "k") { url in
+            await asked.add(url)
+            let item = "<item><title>기획전</title><startDate>20250601</startDate><endDate>20250630</endDate><place>부산현대미술관</place><realmName>전시</realmName><gpsX>128.9427</gpsX><gpsY>35.1092</gpsY></item>"
+            // 하루로 물으면 비어 있고, 넓게 물으면 나오는 경우
+            return Data("<response><resultCode>00</resultCode><totalCount>1</totalCount><items>\(url.query?.contains("from=20250615") == true ? "" : item)</items></response>".utf8)
+        }
+        let result = try await finder.find(at: busan, on: day)
+        XCTAssertEqual(result.best?.title, "기획전")
+        var choice = LocationChoice(museum: busan)
+        choice.apply(result)
+        let first = choice.resolve(in: context).exhibition
+        XCTAssertEqual(first?.period, "2025.06.01 – 2025.06.30")
+        XCTAssertEqual(first?.uuid, choice.resolve(in: context).exhibition?.uuid, "같은 전시회를 두 번 만들지 않는다")
+
+        let urls = await asked.urls
+        XCTAssertEqual(urls.count, 2)
+        XCTAssertTrue(urls.allSatisfy { $0.host() == "apis.data.go.kr" && $0.scheme == "https" })
+        XCTAssertFalse(ExhibitionFinder(key: nil).canSearch(busan), "인증키가 없으면 한국 전시회는 묻지 않는다")
+        let home = Museum(name: "우리 집", country: "대한민국", coordinate: .init(latitude: 37.1, longitude: 127.9))
+        XCTAssertFalse(finder.canSearch(home), "직접 등록한 장소는 밖으로 보내지 않는다")
+    }
+
+    private actor Asked {
+        var urls: [URL] = []
+        func add(_ url: URL) { urls.append(url) }
+    }
+
     func testExhibitModelIsBundled() throws {
         let model = try XCTUnwrap(ExhibitModel.shared)
         XCTAssertEqual(model.weights.count, 768)

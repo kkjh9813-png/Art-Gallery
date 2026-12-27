@@ -47,11 +47,16 @@ struct ArtworkTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             SquarePreview(data: artwork.cover?.preview)
-                .overlay(alignment: .bottomTrailing) {
-                    if artwork.sortedPhotos.contains(where: { $0.kind == .label }) {
-                        Text("명판").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.black.opacity(0.7), in: .rect(cornerRadius: 3)).foregroundStyle(.white).padding(6)
+                .overlay(alignment: .bottom) {
+                    HStack(alignment: .bottom) {
+                        ExhibitionCaption(exhibition: artwork.exhibition)
+                        Spacer(minLength: 4)
+                        if artwork.sortedPhotos.contains(where: { $0.kind == .label }) {
+                            Text("명판").font(.caption2).fixedSize().padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.black.opacity(0.7), in: .rect(cornerRadius: 3)).foregroundStyle(.white)
+                        }
                     }
+                    .padding(6)
                 }
                 .overlay(alignment: .topTrailing) {
                     if artwork.isFavorite { Image(systemName: "heart.fill").foregroundStyle(.white).shadow(radius: 3).padding(8) }

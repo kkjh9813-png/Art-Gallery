@@ -20,6 +20,7 @@
 | 사진 내용 분석(Vision) | `ArtGallery/Analysis/VisionAnalyzer.swift` |
 | 자동 찾기에서 그림·전시물만 고르는 기준 | `ArtGallery/Analysis/ExhibitModel.swift`, 다시 배우기: `tools/artfilter/` |
 | 부분별 의미(상징) | `ArtGallery/Explain/PartsFinder.swift`, `GalleryCore/…/Meanings.swift` |
+| 찍은 날 열린 전시회 찾기, 인증키, 사진 위 전시회 이름 | `ArtGallery/Exhibitions/`, `GalleryCore/…/ExhibitionListing.swift`, `CultureInfo.swift` |
 | 앱 아이콘 | `tools/icon/icon.svg` |
 | 사진 보관함·권한·원본 재연결 | `ArtGallery/Photos/` |
 | 저장하는 자료, iCloud 동기화 스위치 | `ArtGallery/Models/` |

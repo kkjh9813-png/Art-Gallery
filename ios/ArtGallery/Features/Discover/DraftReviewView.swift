@@ -50,6 +50,7 @@ struct DraftReviewView: View {
             ForEach($groups) { $group in
                 let number = (groups.firstIndex { $0.id == group.id } ?? 0) + 1
                 LocationSection(choice: $group.location, near: group.drafts.compactMap(\.coordinate).first,
+                                date: group.drafts.compactMap(\.takenAt).first,
                                 header: groups.count > 1 ? "\(number)번째 묶음 · \(DateText.day(group.drafts.compactMap(\.takenAt).first, timeZoneID: group.location.museum?.timeZoneID))" : "어디서 보았나요?")
                 Section {
                     ForEach($group.drafts) { $draft in

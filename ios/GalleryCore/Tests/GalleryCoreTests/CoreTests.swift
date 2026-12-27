@@ -225,6 +225,52 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(Wikipedia.fullTextURL(of: URL(string: "https://example.com/wiki/A")!))
     }
 
+    func testKoreanExhibitions() throws {
+        let busan = MuseumDirectory.all.first { $0.name == "부산현대미술관" }!
+        let day = ISO8601DateFormatter().date(from: "2025-06-15T03:00:00Z")!
+        let url = try XCTUnwrap(CultureInfo.listURL(.around(busan.coordinate!), from: day, to: day, page: 1, key: " ab%2Bc%3D%3D\n")?.absoluteString)
+        XCTAssertTrue(url.hasSuffix("&serviceKey=ab%2Bc%3D%3D"), url)
+        XCTAssertEqual(CultureInfo.listURL(.everywhere, from: day, to: day, page: 1, key: "ab+c==")?.absoluteString.hasSuffix("&serviceKey=ab%2Bc%3D%3D"), true)
+        XCTAssertTrue(url.contains("realmCode=D000&from=20250615&to=20250615"), url)
+        XCTAssertNil(CultureInfo.listURL(.everywhere, from: day, to: day, page: 1, key: " "))
+
+        func item(_ title: String, _ start: String, _ end: String, _ place: String, _ realm: String = "전시", x: String = "128.9427422591895", y: String = "35.10921642590141") -> String {
+            "<item><title>\(title)</title><startDate>\(start)</startDate><endDate>\(end)</endDate><place>\(place)</place><realmName>\(realm)</realmName><gpsX>\(x)</gpsX><gpsY>\(y)</gpsY></item>"
+        }
+        func read(_ items: String...) throws -> [FoundExhibition] {
+            try CultureInfo.decode(Data("<response><header><resultCode>00</resultCode></header><body><totalCount>9</totalCount><items>\(items.joined())</items></body></response>".utf8)).shows
+        }
+        let special = item("기획전 &amp;lt;물&amp;gt;", "20250601", "20250615", "부산현대미술관")
+        let long = item("오래 여는 전시", "20180616", "20251231", "부산현대미술관")
+        let one = ExhibitionListing.pick(try read(special, item("지난 전시", "20250101", "20250614", "부산현대미술관"), item("연극", "20250601", "20250630", "부산현대미술관", "연극"),
+                                                  item("날짜 이상", "20259999", "20250630", "부산현대미술관")), on: day, at: busan)
+        XCTAssertEqual(one.best?.title, "기획전 <물>")
+        XCTAssertEqual(one.best?.period, "2025.06.01 – 2025.06.15")
+        XCTAssertEqual(one.all.count, 1)
+        let two = ExhibitionListing.pick(try read(long, special), on: day, at: busan)
+        XCTAssertNil(two.best, "둘이면 사용자가 고른다")
+        XCTAssertEqual(two.all.first?.title, "기획전 <물>")
+        XCTAssertNil(ExhibitionListing.pick(try read(long), on: day, at: busan).best, "상설전은 저절로 고르지 않는다")
+        XCTAssertTrue(ExhibitionListing.pick(try read(item("연도 오류", "20080122", "22080413", "부산현대미술관")), on: day, at: busan).all.isEmpty)
+        XCTAssertNil(ExhibitionListing.pick(try read(item("옆 건물", "20250601", "20250630", "을숙도문화회관")), on: day, at: busan).best)
+        let far = try read(item("다른 지점", "20250601", "20250630", "부산현대미술관 분관", x: "129.2", y: "35.3"))
+        XCTAssertTrue(ExhibitionListing.pick(far, on: day, at: busan).all.isEmpty)
+
+        let refused = "<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</errMsg><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>"
+        XCTAssertThrowsError(try CultureInfo.decode(Data(refused.utf8))) { XCTAssertEqual($0 as? CultureInfo.Failure, .badKey) }
+        XCTAssertThrowsError(try CultureInfo.decode(Data("Unauthorized".utf8))) { XCTAssertEqual($0 as? CultureInfo.Failure, .unreadable) }
+        XCTAssertThrowsError(try CultureInfo.decode(Data("<html><body>점검 중</body></html>".utf8)))
+    }
+
+    func testForeignExhibitions() throws {
+        let orsay = MuseumDirectory.all.first { $0.name == "오르세 미술관" }!
+        XCTAssertNil(Wikidata.exhibitionsURL(near: orsay.coordinate!, day: "2025\" } DROP"))
+        let json = #"{"results":{"bindings":[{"i":{"value":"x"},"en":{"value":"Show"},"start":{"value":"2025-03-25T00:00:00Z"},"end":{"value":"2025-07-20T00:00:00Z"}}]}}"#
+        let shows = try Wikidata.decodeExhibitions(Data(json.utf8), at: orsay)
+        XCTAssertEqual(ExhibitionListing.pick(shows, on: ISO8601DateFormatter().date(from: "2025-07-20T10:00:00Z")!, at: orsay).best?.title, "Show")
+        XCTAssertNil(ExhibitionListing.pick(shows, on: ISO8601DateFormatter().date(from: "2025-07-21T10:00:00Z")!, at: orsay).best)
+    }
+
     func testArticleMustNameTheArtist() {
         let article = WikiArticle(title: "해바라기 (그림)", summary: "빈센트 반 고흐가 그린 정물화 연작이다.", url: URL(string: "https://ko.wikipedia.org")!)
         XCTAssertTrue(Wikipedia.isAbout(article, title: "해바라기 (Sunflowers)", artist: "빈센트 반 고흐"))

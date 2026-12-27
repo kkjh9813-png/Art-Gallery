@@ -57,6 +57,31 @@ public enum Wikidata {
 
     public static func decodeDepicts(_ data: Data) throws -> [String] { try rows(data).compactMap { $0["l"] } }
 
+    /// 이 미술관에서 그날(YYYY-MM-DD) 열리던 전시회. 여러 곳을 도는 전시는 이 미술관의 기간이 적힌 것만 씁니다.
+    public static func exhibitionsURL(near point: Coordinate, day: String) -> URL? {
+        guard ExhibitionListing.date(day) != nil else { return nil }
+        let place = String(format: "Point(%.3f %.3f)", locale: Locale(identifier: "en_US_POSIX"), point.longitude, point.latitude)
+        return url("""
+            SELECT ?i (SAMPLE(?k) AS ?ko) (SAMPLE(?e) AS ?en) (SAMPLE(?x) AS ?any) (MIN(?s) AS ?start) (MAX(?f) AS ?end) WHERE {
+            SERVICE wikibase:around { ?m wdt:P625 ?l . bd:serviceParam wikibase:center "\(place)"^^geo:wktLiteral ; wikibase:radius "0.35" . }
+            ?i p:P276 ?at . ?at ps:P276 ?m . ?i wdt:P31/wdt:P279* wd:Q464980 .
+            OPTIONAL { ?at pq:P580 ?s1 ; pq:P582 ?f1 }
+            OPTIONAL { ?i wdt:P580 ?s2 ; wdt:P582 ?f2 . FILTER NOT EXISTS { ?i wdt:P276 ?a1, ?a2 . FILTER(?a1 != ?a2) } }
+            BIND(COALESCE(?s1, ?s2) AS ?s) BIND(COALESCE(?f1, ?f2) AS ?f)
+            FILTER(?s <= "\(day)T23:59:59Z"^^xsd:dateTime && ?f >= "\(day)T00:00:00Z"^^xsd:dateTime)
+            OPTIONAL { ?i rdfs:label ?k FILTER(LANG(?k)="ko") } OPTIONAL { ?i rdfs:label ?e FILTER(LANG(?e)="en") } OPTIONAL { ?i rdfs:label ?x FILTER(LANG(?x) IN ("mul","fr","de","it","es","nl")) }
+            } GROUP BY ?i LIMIT 50
+            """)
+    }
+
+    public static func decodeExhibitions(_ data: Data, at museum: Museum) throws -> [FoundExhibition] {
+        try rows(data).compactMap { row in
+            guard let title = [row["ko"], row["en"], row["any"]].lazy.compactMap({ $0 }).first(where: { !$0.isEmpty }),
+                  let start = ExhibitionListing.date(row["start"] ?? ""), let end = ExhibitionListing.date(row["end"] ?? ""), start <= end else { return nil }
+            return FoundExhibition(title: title, start: start, end: end, place: museum.name, coordinate: museum.coordinate)
+        }
+    }
+
     private static func url(_ query: String) -> URL? {
         var parts = URLComponents(string: "https://query.wikidata.org/sparql")
         parts?.queryItems = [URLQueryItem(name: "format", value: "json"), URLQueryItem(name: "query", value: query)]

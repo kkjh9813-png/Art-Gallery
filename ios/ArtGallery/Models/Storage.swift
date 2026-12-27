@@ -23,4 +23,5 @@ enum SettingKey {
     static let autoScan = "autoScan"
     static let appLock = "appLock"
     static let lookUp = "lookUp"
+    static let showExhibition = "showExhibition"
 }

@@ -4,9 +4,11 @@ import SwiftData
 import SwiftUI
 
 struct LocationChoice {
-    enum Show: Hashable { case none, existing(UUID), new }
+    enum Show: Hashable { case none, existing(UUID), found(FoundExhibition), new }
     var museum: Museum?
     var show: Show = .none
+    /// 찍은 날 열리던 전시회로 찾은 것
+    var found: [FoundExhibition] = []
     var title = ""
     var hasPeriod = false
     var start = Date()
@@ -36,16 +38,24 @@ struct LocationChoice {
         switch show {
         case .none: return (place, nil)
         case .existing(let id): return (place, place.exhibitions?.first { $0.uuid == id })
+        case .found(let show): return (place, exhibition(show.title, show.start, show.end, at: place, in: context))
         case .new:
-            let name = title.trimmingCharacters(in: .whitespaces)
-            if let same = place.exhibitions?.first(where: { $0.title == name && (!hasPeriod || ($0.startDate == calendarDay(start) && $0.endDate == calendarDay(end))) }) {
-                return (place, same) // 여러 묶음에 같은 전시회를 적었으면 하나로 씁니다.
-            }
-            let exhibition = Exhibition(title: name, startDate: hasPeriod ? calendarDay(start) : nil,
-                                        endDate: hasPeriod ? calendarDay(end) : nil, place: place)
-            context.insert(exhibition)
-            return (place, exhibition)
+            return (place, exhibition(title.trimmingCharacters(in: .whitespaces), hasPeriod ? calendarDay(start) : nil, hasPeriod ? calendarDay(end) : nil, at: place, in: context))
         }
+    }
+
+    /// 여러 묶음에 같은 전시회를 적었으면 하나로 씁니다.
+    @MainActor private func exhibition(_ title: String, _ start: Date?, _ end: Date?, at place: Place, in context: ModelContext) -> Exhibition {
+        if let same = place.exhibitions?.first(where: { $0.title == title && (start == nil || ($0.startDate == start && $0.endDate == end)) }) { return same }
+        let new = Exhibition(title: title, startDate: start, endDate: end, place: place)
+        context.insert(new)
+        return new
+    }
+
+    /// 찍은 날 열리던 전시회를 찾아 목록에 넣습니다. 하나뿐이면 골라 둡니다.
+    mutating func apply(_ result: (best: FoundExhibition?, all: [FoundExhibition])) {
+        found = result.all
+        if show == .none, let best = result.best { show = .found(best) }
     }
 }
 
@@ -53,9 +63,13 @@ struct LocationSection: View {
     @Binding var choice: LocationChoice
     /// 사진이 찍힌 위치. 가까운 미술관을 찾는 데 씁니다.
     let near: Coordinate?
+    /// 찍은 날. 그날 열리던 전시회를 찾는 데 씁니다.
+    var date: Date?
     var header = "어디서 보았나요?"
     @Query private var places: [Place]
     @State private var isPicking = false
+    @State private var isSearching = false
+    @State private var message: String?
 
     private var shows: [Exhibition] {
         places.first { $0.name == choice.museum?.name && $0.city == choice.museum?.city }?.exhibitions?.sorted { $0.title < $1.title } ?? []
@@ -74,6 +88,7 @@ struct LocationSection: View {
                 Picker("전시회", selection: $choice.show) {
                     Text("상설·해당 없음").tag(LocationChoice.Show.none)
                     ForEach(shows) { Text($0.title).tag(LocationChoice.Show.existing($0.uuid)) }
+                    ForEach(offered, id: \.self) { Text("\($0.title) (\($0.period))").tag(LocationChoice.Show.found($0)) }
                     Text("새 전시회 추가").tag(LocationChoice.Show.new)
                 }
                 if choice.show == .new {
@@ -84,13 +99,39 @@ struct LocationSection: View {
                         DatePicker("종료일", selection: $choice.end, in: choice.start..., displayedComponents: .date)
                     }
                 }
+                if let museum = choice.museum, let date, ExhibitionFinder().canSearch(museum) {
+                    Button { Task { await search(museum, date) } } label: {
+                        HStack { Text("이날 열린 전시회 찾기"); if isSearching { Spacer(); ProgressView() } }
+                    }
+                    .disabled(isSearching)
+                }
+                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
         .sheet(isPresented: $isPicking) {
             PlacePickerView(near: near) { museum in
                 choice.museum = museum
                 choice.show = .none
+                choice.found = []
+                message = nil
             }
         }
+    }
+
+    /// 찾은 것 가운데 이미 등록한 전시회는 두 번 보여 주지 않습니다.
+    private var offered: [FoundExhibition] {
+        choice.found.filter { item in choice.show == .found(item) || !shows.contains { $0.title == item.title && $0.startDate == item.start } }
+    }
+
+    private func search(_ museum: Museum, _ date: Date) async {
+        isSearching = true
+        defer { isSearching = false }
+        do {
+            let result = try await ExhibitionFinder().find(at: museum, on: date)
+            guard choice.museum == museum else { return } // 찾는 사이 장소를 바꿨으면 버립니다.
+            choice.apply(result)
+            message = result.all.isEmpty ? "이날 열린 전시회를 찾지 못했어요. 「새 전시회 추가」로 직접 적을 수 있어요."
+                : result.best != nil ? nil : "전시회 \(result.all.count)개를 찾았어요. 위 「전시회」에서 골라 주세요."
+        } catch { message = ExhibitionFinder.explain(error) }
     }
 }

@@ -1,4 +1,4 @@
-// 확인 화면을 준비합니다: 사진 읽기 → 종류 구분 → 장소별 묶기 → 어떤 작품인지 찾기
+// 확인 화면을 준비합니다: 사진 읽기 → 종류 구분 → 장소별 묶기 → 전시회 찾기 → 어떤 작품인지 찾기
 import GalleryCore
 import PhotosUI
 import SwiftData
@@ -41,6 +41,12 @@ final class DraftLoader {
 
         report("어디서 찍었는지 정리하고 있어요", 0, 0)
         var made = DraftGroups.make(loaded, in: context)
+        let finder = ExhibitionFinder()
+        for g in made.indices where made[g].location.show == .none {
+            guard let museum = made[g].location.museum, let date = made[g].drafts.compactMap(\.takenAt).first, finder.canSearch(museum) else { continue }
+            report("이날 열린 전시회를 찾고 있어요", g, made.count)
+            if let result = try? await finder.find(at: museum, on: date) { made[g].location.apply(result) }
+        }
         if ArtworkCatalog.isOn {
             for g in made.indices {
                 let name = ArtworkCatalog.publicMuseum(near: made[g].location.museum?.coordinate)?.name ?? "이름난"

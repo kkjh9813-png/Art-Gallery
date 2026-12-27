@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(SettingKey.autoScan) private var autoScan = true
     @AppStorage(SettingKey.appLock) private var appLock = false
     @AppStorage(SettingKey.lookUp) private var lookUp = true
+    @AppStorage(SettingKey.showExhibition) private var showExhibition = true
     @State private var linkResult: String?
     @State private var isChecking = false
     @State private var isDeleting = false
@@ -45,6 +46,9 @@ struct SettingsView: View {
                     Toggle("작품 정보 자동으로 찾기", isOn: $lookUp)
                 } footer: { Text("위키데이터·위키백과·위키미디어 공용에서 작품 목록과 작은 그림을 받아, 내 사진과 이 아이폰 안에서 비교합니다. 미술관마다 처음 한 번 10~20MB쯤 받습니다. 내 사진은 보내지 않습니다.") }
 
+                ServiceKeySection()
+                Section { Toggle("사진 위에 전시회 이름 표시", isOn: $showExhibition) }
+
                 Section {
                     Toggle("Face ID로 잠그기", isOn: Binding(get: { appLock }, set: { value in
                         Task { if await Biometrics.confirm(value ? "잠금을 켭니다." : "잠금을 끕니다.") { appLock = value } }
@@ -52,11 +56,12 @@ struct SettingsView: View {
                 } footer: { Text("앱을 열 때마다 본인 확인을 합니다.") }
 
                 Section("개인정보") {
-                    Text("사진과 기록은 이 아이폰에만 저장됩니다. 사진 분석과 AI 설명도 이 아이폰 안에서 처리합니다. 밖으로 나가는 것은 두 가지입니다. 지도를 보거나 장소를 찾을 때 보고 있는 지역과 검색어가 Apple에 전달되고, 「근처 미술관 찾기」를 누르면 사진을 찍은 위치도 전달됩니다. 작품 정보를 찾을 때는 앱에 든 미술관의 위치와 작품 제목·작가·번호가 위키백과·위키데이터에 전달됩니다. 직접 등록한 장소의 위치는 보내지 않습니다.")
+                    Text("사진과 기록은 이 아이폰에만 저장됩니다. 사진 분석과 AI 설명도 이 아이폰 안에서 처리합니다. 밖으로 나가는 것은 세 가지입니다. 지도를 보거나 장소를 찾을 때 보고 있는 지역과 검색어가 Apple에 전달되고, 「근처 미술관 찾기」를 누르면 사진을 찍은 위치도 전달됩니다. 작품 정보를 찾을 때는 앱에 든 미술관의 위치와 작품 제목·작가·번호가 위키백과·위키데이터에 전달됩니다. 전시회를 찾을 때는 앱에 든 미술관의 위치·이름과 찍은 날짜가 위키데이터에, 한국이면 내 인증키와 함께 문화포털(공공데이터포털)에 전달됩니다. 직접 등록한 장소의 위치는 보내지 않습니다.")
                         .font(.footnote)
                 }
                 Section { Button("모든 기록 삭제", role: .destructive) { isDeleting = true } }
             }
+            .defaultScrollAnchor(DemoData.isRequested ? .center : nil) // 개발 중 화면 캡처용
             .navigationTitle("설정")
             .confirmationDialog("모든 기록을 지울까요?", isPresented: $isDeleting, titleVisibility: .visible) {
                 Button("모두 삭제", role: .destructive, action: deleteAll)
