@@ -14,7 +14,7 @@ enum PlaceSearch {
     /// 어떤 위치 둘레의 미술관·박물관
     static func museums(around point: Coordinate, radius: CLLocationDistance) async throws -> [Museum] {
         let center = CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude)
-        let request = MKLocalPointsOfInterestRequest(center: center, radius: min(max(radius, 100), MKPointsOfInterestRequestMaxRadius))
+        let request = MKLocalPointsOfInterestRequest(center: center, radius: min(max(radius, 100), MKLocalPointsOfInterestRequest.maxRadius))
         request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.museum])
         do {
             return try await MKLocalSearch(request: request).start().mapItems.compactMap(museum)

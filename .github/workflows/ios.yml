@@ -28,7 +28,7 @@ jobs:
           DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67] \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcodebuild test -project ArtGallery.xcodeproj -scheme ArtGallery -destination "id=$DEVICE" \
-            -derivedDataPath build -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO 2>&1 \
+            -derivedDataPath build -parallel-testing-enabled NO -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee build.log | grep -E "error:|warning: .*(deprecated|Sendable|actor)|Test Case.*(passed|failed)|\*\* |Executed"
       - name: 실패 원인
         if: failure()
