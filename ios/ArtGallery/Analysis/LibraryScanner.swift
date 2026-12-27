@@ -89,7 +89,7 @@ actor ScanWorker {
     /// 사진 한 장을 보고 종류와 전시물인지를 정합니다. 시험에서는 정해 둔 답으로 바꿔 끼웁니다.
     typealias Look = @Sendable (CGImage, _ isInMuseum: Bool) throws -> (kind: PhotoKind, isArt: Bool)
 
-    func scan(look: Look = { try VisionAnalyzer.look(at: $0, isInMuseum: $1) }, report: @Sendable (ScanProgress) async -> Void) async throws {
+    func scan(look: @escaping Look = { try VisionAnalyzer.look(at: $0, isInMuseum: $1) }, report: @Sendable (ScanProgress) async -> Void) async throws {
         var assets: [String: PHAsset] = [:]
         var stamps: [AssetStamp] = []
         let options = PHFetchOptions()
@@ -144,14 +144,14 @@ actor ScanWorker {
     }
 
     /// 사진을 볼 수 없었으면 false. 그림·전시물과 명판일 때만 시각과 위치를 적고, 나머지는 "봤음"만 적습니다.
-    private func analyze(_ asset: PHAsset, into record: ScanRecord, museums: [Museum], look: Look) async -> Bool {
+    private func analyze(_ asset: PHAsset, into record: ScanRecord, museums: [Museum], look: @escaping Look) async -> Bool {
         record.forget()
         record.modifiedAt = asset.modificationDate
         record.version = 0
         let point = asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
         let isInMuseum = point.flatMap { nearestMuseum(to: $0, in: museums) } != nil
         guard let image = await AssetLoader.image(for: asset, maxPixels: 768, network: false)?.cgImage,
-              let seen = try? look(image, isInMuseum) else { return false }
+              let seen = try? await VisionQueue.run({ try look(image, isInMuseum) }) else { return false }
         record.version = Self.version
         guard seen.isArt || seen.kind == .label else { return true }
         record.kindRaw = seen.kind.rawValue

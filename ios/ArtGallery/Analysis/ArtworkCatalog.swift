@@ -23,6 +23,9 @@ actor ArtworkCatalog {
     static let gap: Float = 0.1        // 두 번째 후보와 이만큼은 벌어져야 믿음
     static let looseLimit: Float = 0.85// 후보로 보여 줄 최대 거리
 
+    /// 그림을 받는 데 쓰는 최대 시간. 다 못 받으면 받은 것까지만 비교하고, 나머지는 다음에 이어서 받습니다.
+    static let maxSeconds: TimeInterval = 180
+
     private let store: CatalogStore
     private let fetch: Fetch
     private let describe: ArtworkMatcher.Describe
@@ -68,6 +71,8 @@ actor ArtworkCatalog {
         let missing = wanted.filter { seen.insert($0.id).inserted }
         guard !missing.isEmpty else { return }
 
+        await progress(0, missing.count)
+        let deadline = Date.now.addingTimeInterval(Self.maxSeconds)
         var done = 0, failures = 0, isStopped = false, next = missing.startIndex
         await withTaskGroup(of: (String, ArtworkMatcher.Vector?).self) { group in
             func add() {
@@ -82,7 +87,7 @@ actor ArtworkCatalog {
                 if started != clearCount { isStopped = true }
                 if let vector, !isStopped { vectors?[id] = vector; failures = 0 } else { failures += 1 }
                 await progress(done, missing.count)
-                if Task.isCancelled { isStopped = true }
+                if Task.isCancelled || Date.now > deadline { isStopped = true }
                 add()
             }
         }
@@ -92,7 +97,7 @@ actor ArtworkCatalog {
     private static func vector(of entry: CatalogEntry, fetch: Fetch, describe: ArtworkMatcher.Describe) async -> ArtworkMatcher.Vector? {
         let hash = Insecure.MD5.hash(data: Data(entry.file.replacingOccurrences(of: " ", with: "_").utf8)).map { String(format: "%02x", $0) }.joined()
         guard let url = Wikidata.thumbnailURL(file: entry.file, md5: hash), let data = try? await fetch(url), let image = UIImage(data: data)?.cgImage else { return nil }
-        return try? describe(image)
+        return try? await VisionQueue.run { try describe(image) }
     }
 
     private func collection(near point: Coordinate?) async -> [CatalogEntry] {
@@ -110,7 +115,8 @@ actor ArtworkCatalog {
         guard Self.isOn else { return Found() }
         if vectors == nil { vectors = store.vectors() }
         guard let vectors, !vectors.isEmpty, let image = UIImage(data: preview)?.cgImage else { return Found() }
-        let queries = ArtworkMatcher.queryVectors(of: image, describe: describe)
+        let describe = describe
+        guard let queries = try? await VisionQueue.run({ ArtworkMatcher.queryVectors(of: image, describe: describe) }) else { return Found() }
         let near = vectors.map { (id: $0.key, distance: ArtworkMatcher.distance(queries, to: $0.value)) }.sorted { $0.distance < $1.distance }.prefix(4)
             .filter { $0.distance < Self.looseLimit }
         guard !near.isEmpty else { return Found() }

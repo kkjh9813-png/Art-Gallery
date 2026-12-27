@@ -14,14 +14,12 @@ enum PosterReader {
     }
 
     static func read(_ previews: [Data], on date: Date?, at museum: Museum?, read: @escaping Read = { try VisionAnalyzer.readLines(in: $0) }) async -> [PosterReading] {
-        await Task.detached(priority: .userInitiated) {
-            PosterText.merge(previews.map { preview in
-                autoreleasepool {
-                    guard let image = UIImage(data: preview)?.cgImage, let lines = try? read(image) else { return [] }
-                    return PosterText.read(lines, on: date, at: museum)
-                }
-            })
-        }.value
+        var found: [[PosterReading]] = []
+        for preview in previews where !Task.isCancelled {
+            guard let image = UIImage(data: preview)?.cgImage, let lines = try? await VisionQueue.run({ try read(image) }) else { continue }
+            found.append(PosterText.read(lines, on: date, at: museum))
+        }
+        return PosterText.merge(found)
     }
 }
 
