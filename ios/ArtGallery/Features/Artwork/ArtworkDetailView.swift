@@ -31,6 +31,7 @@ struct ArtworkDetailView: View {
             .padding()
         }
         .scrollDismissesKeyboard(.interactively)
+        .defaultScrollAnchor(DemoData.opensDetail ? .center : nil) // 개발 중 화면 캡처용
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

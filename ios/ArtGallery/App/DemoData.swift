@@ -42,6 +42,8 @@ enum DemoData {
             artwork.artist = sample.1
             artwork.medium = "캔버스에 유채"
             artwork.labelText = "명판에 적힌 글 예시"
+            artwork.parts = ["노란 동그라미: 화면을 비추는 해를 나타냅니다.", "푸른 바탕: 해가 지고 난 뒤의 고요함을 뜻하는 것으로 보기도 합니다."]
+            artwork.autoParts = artwork.parts
             artwork.isFavorite = index == 0
             for (order, kind) in [PhotoKind.art, .label].enumerated() {
                 let image = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600)).image { area in
