@@ -3,11 +3,17 @@ name: iOS
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "맥 종류. xcode-27이 오래 밀리면 macos-26(사진을 보고 설명 쓰기는 빠짐)"
+        default: xcode-27
+        type: choice
+        options: [xcode-27, macos-26]
   push:
     paths: ["ios/**", ".github/workflows/ios.yml"]
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.runner || 'xcode-27' }}
   cancel-in-progress: true
 
 permissions:
@@ -15,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -54,7 +60,7 @@ jobs:
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
-          for tab in working settings; do
+          for tab in library working settings; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             sleep 5
             xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
@@ -77,6 +83,6 @@ jobs:
           ! grep -aq "시험용 작품" "$APP/ArtGallery" # 개발용 가짜 자료가 들어가지 않았는지 확인
       - uses: actions/upload-artifact@v4
         with:
-          name: ArtGallery-ipa
+          name: ${{ inputs.runner == 'macos-26' && 'ArtGallery-ipa-xcode26' || 'ArtGallery-ipa' }}
           path: ios/ArtGallery.ipa
           retention-days: 30
