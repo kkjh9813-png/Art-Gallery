@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { openDb } from './db.js';
 import { HttpError, errorHandler } from './lib/http.js';
+import { assertSameMasterKey } from './security/crypto.js';
 import { noStore, sameOriginOnly, securityHeaders } from './security/headers.js';
 import { createSessions } from './security/sessions.js';
 import { createPhotoStore } from './features/photo-store.js';
@@ -28,6 +29,7 @@ const VENDOR = {
 
 /** @param {{ai?: object}} overrides 테스트에서 가짜 AI를 넣을 때 사용 */
 export function createApp(config, overrides = {}) {
+  assertSameMasterKey(config);
   const ai = overrides.ai ?? (config.anthropicKey ? createAiClient(config) : null);
   const context = {
     config: { ...config, aiAvailable: Boolean(ai) },
@@ -41,6 +43,12 @@ export function createApp(config, overrides = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.use(securityHeaders(config));
+
+  // 호스팅 서비스가 서버가 살아 있는지 확인하는 주소. 개인 정보는 담지 않습니다.
+  app.get('/healthz', noStore, (req, res) => {
+    context.db.prepare('SELECT 1').get();
+    res.json({ ok: true });
+  });
 
   const api = express.Router();
   api.use(noStore, sameOriginOnly);

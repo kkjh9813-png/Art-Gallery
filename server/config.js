@@ -27,10 +27,10 @@ export function loadConfig(env = process.env) {
 
 function loadMasterKey(value, dataDir, production) {
   if (value) {
-    if (!/^[0-9a-f]{64}$/i.test(value)) {
-      throw new Error('MASTER_KEY는 64자리 16진수여야 합니다. `npm run make-key`로 만드세요.');
-    }
-    return Buffer.from(value, 'hex');
+    // 16진수(npm run make-key) 또는 base64(호스팅 서비스가 자동으로 만든 값) 모두 32바이트여야 합니다.
+    if (/^[0-9a-f]{64}$/i.test(value)) return Buffer.from(value, 'hex');
+    if (/^[A-Za-z0-9+/]{43}=$/.test(value)) return Buffer.from(value, 'base64');
+    throw new Error('MASTER_KEY 형식이 맞지 않습니다. `npm run make-key`로 만드세요.');
   }
   if (production) {
     throw new Error('운영 환경에서는 MASTER_KEY가 꼭 필요합니다. `npm run make-key`로 만드세요.');

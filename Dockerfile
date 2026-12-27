@@ -6,8 +6,8 @@ RUN npm ci --omit=dev
 COPY server ./server
 COPY public ./public
 COPY scripts ./scripts
-RUN mkdir -p /data && chown node:node /data
-USER node
-VOLUME /data
+COPY docker-entrypoint.sh ./
+RUN chmod +x docker-entrypoint.sh
 EXPOSE 3000
-CMD ["npm", "start"]
+ENTRYPOINT ["./docker-entrypoint.sh"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.js"]

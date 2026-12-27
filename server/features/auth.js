@@ -14,6 +14,8 @@ const anyPassword = z.string().min(1).max(200);
 export function authRoutes({ db, config, sessions, photoStore }) {
   const router = Router();
   const perAccount = createRateLimiter({ max: 8, windowMs: 15 * 60_000 });
+  // 공격자가 IP를 바꿔 가며 한 계정을 노리는 경우를 막습니다.
+  const perEmail = createRateLimiter({ max: 30, windowMs: 15 * 60_000 });
   const perIp = createRateLimiter({ max: 40, windowMs: 15 * 60_000 });
 
   const profile = (user) => ({
@@ -51,10 +53,12 @@ export function authRoutes({ db, config, sessions, photoStore }) {
     const body = parse(z.object({ email, password: anyPassword }), req.body);
     const limitKey = `${req.ip}|${body.email}`;
     perAccount.check(limitKey);
+    perEmail.check(body.email);
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(body.email);
     const ok = await verifyPassword(body.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok) throw new HttpError(401, '이메일 또는 비밀번호가 맞지 않습니다.');
     perAccount.clear(limitKey);
+    perEmail.clear(body.email);
     sessions.start(res, user.id);
     res.json(profile(user));
   });

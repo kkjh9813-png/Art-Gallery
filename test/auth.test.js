@@ -56,3 +56,19 @@ test('서버 파일은 웹으로 열리지 않는다', async (t) => {
     assert.equal((await fetch(base + url)).status, 404, url);
   }
 });
+
+test('IP를 바꿔 가며 한 계정을 노려도 막힌다', async (t) => {
+  const { client } = await startServer(t, { env: { TRUST_PROXY: '1' } });
+  let last;
+  for (let i = 0; i < 31; i++) {
+    last = await client().post('/auth/login', { email: 'a@example.com', password: 'x' }, { 'X-Forwarded-For': `10.0.0.${i}` });
+  }
+  assert.equal(last.status, 429);
+});
+
+test('상태 확인 주소는 로그인 없이 열리고 정보를 담지 않는다', async (t) => {
+  const { base } = await startServer(t);
+  const res = await fetch(`${base}/healthz`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+});

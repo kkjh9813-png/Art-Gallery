@@ -5,6 +5,10 @@ import sharp from 'sharp';
 import { HttpError } from '../lib/http.js';
 import { decrypt, encrypt, openUserKey } from '../security/crypto.js';
 
+// 메모리가 작은 서버(512MB)에서도 큰 사진을 처리할 수 있게 합니다.
+sharp.concurrency(1);
+sharp.cache(false);
+
 export const SIZES = ['full', 'thumb'];
 
 export function createPhotoStore(config) {

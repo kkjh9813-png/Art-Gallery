@@ -28,14 +28,7 @@ AI 설명을 쓰려면 [Claude Console](https://platform.claude.com)에서 만�
 
 ## 휴대폰과 다른 사람도 쓰게 하려면
 
-인터넷에 연결된 서버에 올려야 합니다. Docker를 지원하고 **영구 디스크**와 **HTTPS**를 제공하는 곳이면 됩니다.
-
-1. `npm run make-key`로 `MASTER_KEY`를 만들어 서버의 비밀 환경 변수에 넣고, 따로도 보관합니다.
-2. `SIGNUP_CODE`를 정합니다. 비워 두면 주소를 아는 누구나 가입할 수 있습니다.
-3. 영구 디스크를 `/data`에 연결합니다. 연결하지 않으면 재배포할 때 사진이 사라집니다.
-4. 프록시 뒤라면 `TRUST_PROXY=1`로 둡니다.
-5. `/data`를 주기적으로 백업합니다. 사진을 복구하려면 백업과 `MASTER_KEY`가 모두 필요합니다.
-
+인터넷에 연결된 서버에 올려야 합니다. Render용 설정이 준비되어 있고, 순서는 [배포 안내](docs/deploy.md)에 있습니다.
 운영 모드에서는 HTTPS가 아니면 로그인되지 않습니다.
 
 ## 보안
@@ -54,6 +47,7 @@ AI 설명을 쓰려면 [Claude Console](https://platform.claude.com)에서 만�
 - 사진 파일은 암호화되지만 제목·메모·장소·이메일 같은 **글은 데이터베이스에 그대로** 저장됩니다.
 - `MASTER_KEY`를 가진 **서버 관리자는 기술적으로 사진을 열 수 있습니다.** 믿는 사람이 서버를 운영해야 합니다.
 - 밖으로 나가는 것은 두 가지뿐이고 설정에서 끌 수 있습니다: AI 설명(사진을 Anthropic으로 전송, 기본 꺼짐), 상세 지도(보는 지역이 OpenStreetMap에 전달, 기본 켜짐).
+- 앱에서 지운 자료도 호스팅 서비스의 디스크 백업에는 며칠간 남을 수 있습니다.
 - 사진은 긴 변 2560픽셀로 줄여 저장합니다. 원본은 휴대폰에 따로 보관하세요.
 - 비밀번호를 잊으면 서버에서 `npm run reset-password -- 이메일`로 새로 정합니다.
 
@@ -73,6 +67,7 @@ AI 설명을 쓰려면 [Claude Console](https://platform.claude.com)에서 만�
 | 지도 | `public/js/features/map/` |
 | 로그인·계정 | `public/js/features/auth/`, `server/features/auth.js` |
 | 저장하는 항목(데이터 구조) | `server/db.js` |
+| 배포 설정 | `render.yaml`, `Dockerfile` |
 | 새 화면 추가 | `public/js/main.js`의 `SCREENS` |
 
 고친 뒤에는 테스트를 돌려 주세요. 다른 사용자에게 자료가 보이지 않는지도 함께 확인합니다.

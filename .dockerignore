@@ -6,3 +6,5 @@ data/
 !.env.example
 *.key
 .git
+test
+docs
