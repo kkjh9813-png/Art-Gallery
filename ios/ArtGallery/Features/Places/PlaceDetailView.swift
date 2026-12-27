@@ -49,7 +49,7 @@ struct PlaceDetailView: View {
 
     private func group(_ title: String, _ note: String, _ artworks: [Artwork], link: Exhibition?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let link { NavigationLink(value: link) { Label(title, systemImage: "chevron.right").labelStyle(TrailingIcon()).font(.headline) } } else { Text(title).font(.headline) }
+            if let link { NavigationLink(value: Route.exhibition(link)) { Label(title, systemImage: "chevron.right").labelStyle(TrailingIcon()).font(.headline) } } else { Text(title).font(.headline) }
             if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
             if artworks.isEmpty { Text("아직 작품이 없어요.").foregroundStyle(.secondary) } else { ArtworkGrid(artworks: artworks) }
         }
@@ -71,7 +71,7 @@ struct ExhibitionDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let place = exhibition.place { NavigationLink([place.name, place.cityLine].filter { !$0.isEmpty }.joined(separator: ", "), value: place) }
+                    if let place = exhibition.place { NavigationLink([place.name, place.cityLine].filter { !$0.isEmpty }.joined(separator: ", "), value: Route.place(place)) }
                     if !exhibition.period.isEmpty { Text(exhibition.period).foregroundStyle(.secondary) }
                 }
                 ArtworkGrid(artworks: byDate(exhibition.artworks))

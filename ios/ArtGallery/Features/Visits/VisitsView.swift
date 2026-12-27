@@ -3,7 +3,7 @@ import GalleryCore
 import SwiftData
 import SwiftUI
 
-struct Visit: Identifiable, Hashable {
+struct Visit: Identifiable {
     let id: String
     let title: String
     let place: Place?
@@ -35,12 +35,12 @@ struct VisitsView: View {
                 case .date: dates
                 case .exhibition:
                     ForEach(exhibitions.filter { !favoritesOnly || $0.isFavorite }) { show in
-                        NavigationLink(value: show) { card(show.title, [show.period, show.place?.name ?? ""], show.artworks ?? [], show.isFavorite) }
+                        NavigationLink(value: Route.exhibition(show)) { card(show.title, [show.period, show.place?.name ?? ""], show.artworks ?? [], show.isFavorite) }
                     }
                 case .place:
                     ForEach(places.filter { !favoritesOnly || $0.isFavorite }) { place in
                         let count = place.exhibitions?.count ?? 0
-                        NavigationLink(value: place) { card(place.name, [place.cityLine, count > 0 ? "전시회 \(count)개" : ""], place.artworks ?? [], place.isFavorite) }
+                        NavigationLink(value: Route.place(place)) { card(place.name, [place.cityLine, count > 0 ? "전시회 \(count)개" : ""], place.artworks ?? [], place.isFavorite) }
                     }
                 }
             }
@@ -49,9 +49,6 @@ struct VisitsView: View {
             .navigationTitle("방문 기록")
             .toolbar { if mode != .date { FavoriteButton(isOn: $favoritesOnly).accessibilityLabel("즐겨찾기만 보기") } }
             .galleryDestinations()
-            .navigationDestination(for: Visit.self) { visit in
-                ScrollView { ArtworkGrid(artworks: visit.artworks).padding() }.navigationTitle(visit.title)
-            }
         }
     }
 
@@ -69,7 +66,7 @@ struct VisitsView: View {
         return ForEach(months, id: \.key) { _, list in
             Section(DateText.month(list[0].artworks[0].takenAt, timeZoneID: list[0].place?.timeZoneID)) {
                 ForEach(list) { visit in
-                    NavigationLink(value: visit) {
+                    NavigationLink(value: Route.visit(visit)) {
                         card(visit.title, [DateText.day(visit.artworks[0].takenAt, timeZoneID: visit.place?.timeZoneID),
                                            visit.place?.name == visit.title ? "" : visit.place?.name ?? "", visit.place?.cityLine ?? ""], visit.artworks, false)
                     }

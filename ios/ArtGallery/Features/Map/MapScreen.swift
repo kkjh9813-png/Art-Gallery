@@ -39,8 +39,9 @@ struct MapScreen: View {
         places.flatMap { place -> [Pin] in
             guard let point = place.coordinate, let artworks = place.artworks, !artworks.isEmpty else { return [] }
             if mode == .place { return [Pin(id: place.uuid.uuidString, title: place.name, place: place, exhibition: nil, artworks: artworks, coordinate: point)] }
-            return Dictionary(grouping: artworks) { $0.exhibition }.map { show, list in
-                Pin(id: (show?.uuid ?? place.uuid).uuidString, title: show?.title ?? place.name, place: place, exhibition: show, artworks: list, coordinate: point)
+            return Dictionary(grouping: artworks) { $0.exhibition?.uuid }.values.map { list in
+                let show = list[0].exhibition
+                return Pin(id: (show?.uuid ?? place.uuid).uuidString, title: show?.title ?? place.name, place: place, exhibition: show, artworks: list, coordinate: point)
             }.sorted { $0.title < $1.title }
         }
     }
@@ -131,7 +132,7 @@ private struct PinSheet: View {
                 VStack(alignment: .leading, spacing: 28) {
                     ForEach(pins) { pin in
                         VStack(alignment: .leading, spacing: 10) {
-                            if let show = pin.exhibition { NavigationLink(pin.title, value: show).font(.headline) } else { NavigationLink(pin.title, value: pin.place).font(.headline) }
+                            if let show = pin.exhibition { NavigationLink(pin.title, value: Route.exhibition(show)).font(.headline) } else { NavigationLink(pin.title, value: Route.place(pin.place)).font(.headline) }
                             Text([pin.exhibition == nil ? "" : pin.place.name, pin.place.cityLine, pin.exhibition?.period ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary)
                             ArtworkGrid(artworks: pin.artworks)

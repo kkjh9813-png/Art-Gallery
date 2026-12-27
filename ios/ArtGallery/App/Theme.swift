@@ -56,18 +56,9 @@ struct ArtworkGrid: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14, alignment: .top)], spacing: 20) {
             ForEach(artworks) { artwork in
-                NavigationLink(value: artwork) { ArtworkTile(artwork: artwork) }.buttonStyle(.plain)
+                NavigationLink(value: Route.artwork(artwork)) { ArtworkTile(artwork: artwork) }.buttonStyle(.plain)
             }
         }
-    }
-}
-
-extension View {
-    /// 작품·장소·전시회를 누르면 가는 곳
-    func galleryDestinations() -> some View {
-        navigationDestination(for: Artwork.self) { ArtworkDetailView(artwork: $0) }
-            .navigationDestination(for: Place.self) { PlaceDetailView(place: $0) }
-            .navigationDestination(for: Exhibition.self) { ExhibitionDetailView(exhibition: $0) }
     }
 }
 
