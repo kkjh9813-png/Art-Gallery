@@ -1,5 +1,7 @@
 // Apple 기능(SwiftData, Vision)과 함께 도는 부분을 시뮬레이터에서 확인합니다.
+import CoreLocation
 import GalleryCore
+import Photos
 import SwiftData
 import UIKit
 import XCTest
@@ -84,6 +86,50 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(found.flatMap(\.photos).map(\.id), ["2"])
     }
 
+    /// 실제 사진 보관함으로 확인: 찾기 → 다시 찾아도 재분석 없음 → 주소가 끊긴 사진 다시 연결
+    func testRealLibraryScanAndRelink() async throws {
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { throw XCTSkip("사진 접근 권한이 없는 시뮬레이터") }
+        let museum = MuseumDirectory.all[0]
+        let point = try XCTUnwrap(museum.coordinate)
+        let start = Date().addingTimeInterval(-86_400)
+        let images = [plainImage(), labelImage(), labelImage()]
+        try await PHPhotoLibrary.shared().performChanges {
+            for (index, data) in images.enumerated() {
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .photo, data: data, options: nil)
+                request.creationDate = start.addingTimeInterval(Double(index) * 60)
+                if index < 2 { request.location = CLLocation(latitude: point.latitude, longitude: point.longitude) } // 마지막 사진은 위치 없음
+            }
+        }
+
+        let first = Recorder()
+        try await ScanWorker(modelContainer: container).scan { await first.set($0) }
+        let total = await first.last.total
+        XCTAssertGreaterThanOrEqual(total, 3)
+        let skipped = await first.last.skipped
+        XCTAssertEqual(skipped, 0)
+        let suggestions = try await ScanWorker(modelContainer: container).suggestions()
+        let found = try XCTUnwrap(suggestions.first { $0.museum?.name == museum.name })
+        XCTAssertEqual(found.photos.count, 3, "위치 없는 명판도 같은 방문으로 묶는다")
+
+        let second = Recorder()
+        try await ScanWorker(modelContainer: container).scan { await second.set($0) }
+        let again = await second.last.total
+        XCTAssertEqual(again, 0, "바뀌지 않은 사진은 다시 분석하지 않는다")
+
+        let asset = try XCTUnwrap(AssetLoader.asset(found.photos[0].id))
+        let made = await PhotoImport.draft(from: asset)
+        var lost = try XCTUnwrap(made)
+        lost.assetID = "옛 아이폰의 주소"
+        var deleted = lost
+        deleted.takenAt = Date(timeIntervalSince1970: 0)
+        try await PhotoImport.save([lost, deleted], place: nil, exhibition: nil, in: context)
+        let result = try await PhotoRelinker(modelContainer: container).run()
+        XCTAssertEqual(result, RelinkResult(relinked: 1, missing: 1))
+        let ids = try ModelContext(container).fetch(FetchDescriptor<ArtPhoto>()).compactMap(\.localID)
+        XCTAssertTrue(ids.contains(asset.localIdentifier))
+    }
+
     func testModelsAreReadyForCloudKit() {
         for entity in Schema([Place.self, Exhibition.self, Artwork.self, ArtPhoto.self]).entities {
             XCTAssertTrue(entity.uniquenessConstraints.isEmpty, entity.name)
@@ -91,4 +137,9 @@ final class AppTests: XCTestCase {
             for relation in entity.relationships { XCTAssertTrue(relation.isOptional, "\(entity.name).\(relation.name)") }
         }
     }
+}
+
+private actor Recorder {
+    var last = ScanProgress()
+    func set(_ value: ScanProgress) { last = value }
 }

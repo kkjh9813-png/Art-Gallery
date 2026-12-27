@@ -27,15 +27,24 @@ jobs:
           set -o pipefail
           DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67] \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          xcodebuild test -project ArtGallery.xcodeproj -scheme ArtGallery -destination "id=$DEVICE" \
-            -derivedDataPath build -parallel-testing-enabled NO -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO 2>&1 \
-            | tee build.log | grep -E "error:|warning: .*(deprecated|Sendable|actor)|Test Case.*(passed|failed)|\*\* |Executed"
+          xcrun simctl boot "$DEVICE" &
+          FLAGS=(-project ArtGallery.xcodeproj -scheme ArtGallery -destination "id=$DEVICE" -derivedDataPath build
+            -parallel-testing-enabled NO -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO)
+          SHOW='^/.*(error|warning):|^error:|Test Case.*(passed|failed|skipped)|\*\* |Executed'
+          xcodebuild build-for-testing "${FLAGS[@]}" 2>&1 | tee build.log | grep -E "$SHOW"
+          wait
+          xcrun simctl bootstatus "$DEVICE" > /dev/null
+          # 시험용 사진을 넣고 읽을 수 있게 가상 아이폰에서만 권한을 줍니다.
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/ArtGallery.app
+          xcrun simctl privacy "$DEVICE" grant photos com.example.artgallery
+          xcodebuild test-without-building "${FLAGS[@]}" 2>&1 | tee -a build.log | grep -E "$SHOW"
       - name: 실패 원인
         if: failure()
-        run: grep -E -B2 -A12 "error:|Fatal|crashed" build.log | cut -c1-300 | head -300
+        run: grep -E -B2 -A12 "^/.*error:|Fatal|crashed" build.log | cut -c1-300 | head -300
       - name: 화면 캡처
         run: |
-          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/ArtGallery.app
+          xcrun simctl boot "$DEVICE" 2> /dev/null || true
+          xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
           for tab in library visits discover map settings; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab

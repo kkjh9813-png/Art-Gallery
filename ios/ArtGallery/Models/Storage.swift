@@ -6,6 +6,7 @@ enum Storage {
     static let sync: ModelConfiguration.CloudKitDatabase = .none
 
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
+        try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true) // 처음 설치하면 폴더가 없습니다.
         let gallery = Schema([Place.self, Exhibition.self, Artwork.self, ArtPhoto.self])
         let scan = Schema([ScanRecord.self])
         return try ModelContainer(
