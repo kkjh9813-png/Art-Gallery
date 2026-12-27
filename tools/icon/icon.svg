@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <!-- 스캔 테두리 안의 미술관과 그림: 작품을 인식해 미술관·전시회별로 정리한다는 뜻입니다. -->
-<rect width="1024" height="1024" fill="#1f5a4e"/><path fill="none" stroke="#ffffff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" d="M136 276V202Q136 136 202 136H276 M748 136H822Q888 136 888 202V276 M888 748V822Q888 888 822 888H748 M276 888H202Q136 888 136 822V748"/>
+<rect width="1024" height="1024" fill="#2c2d30"/><path fill="none" stroke="#ffffff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" d="M136 276V202Q136 136 202 136H276 M748 136H822Q888 136 888 202V276 M888 748V822Q888 888 822 888H748 M276 888H202Q136 888 136 822V748"/>
 <path fill="#ffffff" stroke="#ffffff" stroke-width="28" stroke-linejoin="round" d="M512 246L764 374H260Z"/>
 <rect x="262" y="418" width="60" height="272" rx="14" fill="#ffffff"/><rect x="702" y="418" width="60" height="272" rx="14" fill="#ffffff"/>
 <clipPath id="p5"><rect x="362" y="418" width="300" height="272" rx="26"/></clipPath><g clip-path="url(#p5)"><rect x="362" y="418" width="300" height="272" fill="#fff6e2"/><circle cx="578" cy="496.88" r="32.64" fill="#f2b33d"/><path fill="#7fb3a2" stroke="#7fb3a2" stroke-width="15" stroke-linejoin="round" d="M482 717.2L584 570.32L707 717.2Z"/><path fill="#5b9585" stroke="#5b9585" stroke-width="15" stroke-linejoin="round" d="M317 717.2L467 532.24L608 717.2Z"/></g><rect x="244" y="722" width="536" height="56" rx="20" fill="#ffffff"/>
