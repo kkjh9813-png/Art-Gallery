@@ -87,7 +87,7 @@ jobs:
           APP=release.xcarchive/Products/Applications/ArtGallery.app
           mkdir Payload && cp -R "$APP" Payload/ && zip -qry ArtGallery.ipa Payload
           file "$APP/ArtGallery"
-          plutil -p "$APP/Info.plist" | grep -E 'MinimumOS|CFBundleIdentifier|ShortVersion|CFBundleIconName|UsageDescription|DeviceFamily|DTPlatformVersion' -A1
+          plutil -p "$APP/Info.plist" | grep -E 'DisplayName|MinimumOS|CFBundleIdentifier|ShortVersion|CFBundleIconName|UsageDescription|DeviceFamily|DTPlatformVersion' -A1
           ls -la "$APP" ArtGallery.ipa
           ! grep -aq "시험용 작품" "$APP/ArtGallery" # 개발용 가짜 자료가 들어가지 않았는지 확인
       - uses: actions/upload-artifact@v4
