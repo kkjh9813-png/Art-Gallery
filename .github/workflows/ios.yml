@@ -10,7 +10,7 @@ on:
         type: choice
         options: [xcode-27, macos-26, macos-26-intel]
       only:
-        description: "시험 하나만 다섯 번 되풀이(함수 이름). 비우면 전부 시험하고 설치 파일도 만듦"
+        description: "시험 하나만 다섯 번 되풀이(함수 이름). screens는 화면만 캡처. 비우면 전부 시험하고 설치 파일도 만듦"
         default: ""
   push:
     paths: ["ios/**", ".github/workflows/ios.yml"]
@@ -60,26 +60,35 @@ jobs:
             INSERT INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
             VALUES ('kTCCServicePhotos', 'com.example.artgallery', 0, 2, 2, 2, 0);"
           xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE" > /dev/null
+          if [ "$ONLY" = screens ]; then exit 0; fi
           if [ -n "$ONLY" ]; then FLAGS+=("-only-testing:ArtGalleryTests/AppTests/$ONLY" -test-iterations 5 -test-repetition-relaunch-enabled YES); fi
           xcodebuild test-without-building "${FLAGS[@]}" 2>&1 | tee -a build.log | grep -E "$SHOW"
       - name: 실패 원인
         if: failure()
         run: grep -E -B2 -A12 "^/.*error:|Fatal|crashed" build.log | cut -c1-300 | head -300
       - name: 화면 캡처
-        if: success() && !inputs.only
+        if: success() && (!inputs.only || inputs.only == 'screens')
         run: |
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
           for tab in library settings detail review; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
-            sleep 5
-            xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
-            sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$tab.png" --out "$TMPDIR/$tab.jpg" > /dev/null
+            # 느린 맥에서는 첫 화면이 늦게 뜹니다. 하얀 화면이면 더 기다리고, 끝내 안 뜨면 실패로 봅니다.
+            for try in $(seq 1 12); do
+              sleep $([ $tab = review ] && echo 40 || echo 5)
+              xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
+              sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$tab.png" --out "$TMPDIR/$tab.jpg" > /dev/null
+              SIZE=$(stat -f %z "$TMPDIR/$tab.jpg")
+              echo "DRAWN $tab try $try size $SIZE"
+              [ "$SIZE" -gt 14000 ] && break
+            done
             echo "SHOT $tab $(base64 -i "$TMPDIR/$tab.jpg")"
+            [ "$SIZE" -gt 14000 ] || BLANK=1
           done
+          [ -z "$BLANK" ]
       - uses: actions/upload-artifact@v4
-        if: success() && !inputs.only
+        if: success() && (!inputs.only || inputs.only == 'screens')
         with:
           name: screenshots
           path: ios/shots
