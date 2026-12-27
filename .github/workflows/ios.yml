@@ -14,14 +14,14 @@ on:
         description: "할 일"
         default: 시험과 설치 파일
         type: choice
-        options: [시험과 설치 파일, 설치 파일만, 화면 캡처만]
+        options: [시험과 설치 파일, 설치 파일만, 시험만, 화면 캡처만]
       only:
         description: "시험 하나만 다섯 번 되풀이(함수 이름). 보통은 비워 둡니다"
         default: ""
 
-# 같은 브랜치에서 새로 시작하면 앞의 빌드는 저절로 취소합니다.
+# 같은 브랜치, 같은 맥에서 새로 시작하면 앞의 빌드는 저절로 취소합니다. 배정이 밀릴 때 다른 맥에 함께 걸 수 있습니다.
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.runner }}
   cancel-in-progress: true
 
 permissions:
@@ -114,7 +114,7 @@ jobs:
           retention-days: 1
 
   ipa:
-    if: ${{ !github.event.repository.private && inputs.job != '화면 캡처만' && !inputs.only }}
+    if: ${{ !github.event.repository.private && inputs.job != '화면 캡처만' && inputs.job != '시험만' && !inputs.only }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     defaults:
