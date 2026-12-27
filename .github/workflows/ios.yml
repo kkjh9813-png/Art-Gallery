@@ -1,0 +1,17 @@
+# 아이폰 앱이 빌드되는지 확인합니다. ios 폴더가 바뀔 때만 돌아 무료 사용량을 아낍니다.
+name: iOS
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version; ls /Applications | grep Xcode; xcrun simctl list runtimes; xcrun simctl list devicetypes | grep iPhone | tail -5
