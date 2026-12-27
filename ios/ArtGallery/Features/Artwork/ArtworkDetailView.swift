@@ -127,7 +127,7 @@ struct ArtworkDetailView: View {
     @ViewBuilder private var stories: some View {
         if isWriting {
             HStack(spacing: 10) { ProgressView(); Text("작품을 살펴보고 설명을 쓰고 있어요") }.foregroundStyle(.secondary)
-        } else if artwork.title.isEmpty || OnDeviceWriter.isAvailable {
+        } else if artwork.title.isEmpty || artwork.parts.isEmpty || OnDeviceWriter.isAvailable {
             Button { writer.enqueue([artwork], identify: true) } label: {
                 Label(artwork.title.isEmpty ? "어떤 작품인지 알아보기" : "설명 다시 쓰기", systemImage: "sparkles")
             }
@@ -151,6 +151,13 @@ struct ArtworkDetailView: View {
                 if artwork.isAIWritten { Text("아이폰 안에서 자동으로 쓴 설명입니다. 틀릴 수 있어요.").font(.caption).foregroundStyle(.secondary) }
             }
         }
+        if !artwork.parts.isEmpty {
+            section("부분별 의미") {
+                ForEach(artwork.parts, id: \.self) { line in part(line) }
+                if let url = URL(string: artwork.partsSource), url.scheme == "https" { Link("근거: 위키백과 (CC BY-SA)", destination: url).font(.caption) }
+                if artwork.parts == artwork.autoParts { Text("자동으로 정리한 내용입니다. 해석은 여러 가지일 수 있어요.").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
         section("이렇게 보세요") {
             points(artwork.lookFor.isEmpty ? ViewingGuide.tips(medium: artwork.medium, period: artwork.period) : artwork.lookFor)
         }
@@ -168,6 +175,18 @@ struct ArtworkDetailView: View {
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) { Text(title).font(.headline); content() }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "부분: 뜻"에서 부분을 굵게 보여 줍니다.
+    private func part(_ line: String) -> some View {
+        let pieces = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        let hasName = pieces.count == 2 && pieces[0].count <= 40
+        return VStack(alignment: .leading, spacing: 2) {
+            if hasName { Text(pieces[0]).bold() }
+            Text(hasName ? pieces[1] : line)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, 13).overlay(alignment: .leading) { Rectangle().fill(Theme.accent).frame(width: 3) }
     }
 
     private func points(_ items: [String]) -> some View {

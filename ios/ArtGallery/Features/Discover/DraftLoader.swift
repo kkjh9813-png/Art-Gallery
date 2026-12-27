@@ -23,7 +23,7 @@ final class DraftLoader {
             let photos = suggestions.flatMap(\.photos)
             for (index, photo) in photos.enumerated() {
                 report("사진을 읽고 있어요", index, photos.count)
-                if let asset = AssetLoader.asset(photo.id), let draft = await PhotoImport.draft(from: asset, kind: photo.kind, included: VisitPlanner.isRelevant(photo)) {
+                if let asset = AssetLoader.asset(photo.id), let draft = await PhotoImport.draft(from: asset, kind: photo.kind) {
                     loaded.append(draft)
                 } else { failed += 1 }
             }

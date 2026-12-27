@@ -106,7 +106,7 @@ private struct SuggestionRow: View {
         .contentShape(.rect)
         .task(id: suggestion.id) {
             var loaded: [UIImage] = []
-            for photo in suggestion.photos.filter(VisitPlanner.isRelevant).prefix(4) {
+            for photo in suggestion.photos.prefix(4) {
                 if let asset = AssetLoader.asset(photo.id), let image = await AssetLoader.image(for: asset, maxPixels: 200, network: true) { loaded.append(image) }
             }
             images = loaded

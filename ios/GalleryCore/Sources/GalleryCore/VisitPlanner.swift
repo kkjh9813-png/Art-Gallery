@@ -32,16 +32,18 @@ public enum VisitPlanner {
     /// 미술관을 모를 때 이만큼 시간이 비면 다른 방문으로 봅니다.
     public static let gapSeconds: TimeInterval = 3 * 3600
     public static let sameSpotMeters = 500.0
+    /// 명판은 작품과 이 시간 안에 찍었을 때만 명판으로 봅니다. 영수증·메뉴판·문서를 거릅니다.
+    public static let labelSeconds: TimeInterval = 10 * 60
 
     public static func plan(_ photos: [ScannedPhoto], museums: [Museum]) -> [VisitSuggestion] {
-        let sorted = photos.sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
+        let sorted = exhibits(in: photos)
 
         // 1단계: 위치로 미술관을 찾습니다.
         var museumOf = sorted.map { photo in photo.coordinate.flatMap { nearestMuseum(to: $0, in: museums) } }
 
         // 2단계: 위치가 없는 작품·명판 사진은 가까운 시간의 사진에서 장소를 빌려 옵니다.
         let anchored = museumOf.indices.filter { museumOf[$0] != nil }
-        for index in sorted.indices where sorted[index].coordinate == nil && isRelevant(sorted[index]) {
+        for index in sorted.indices where sorted[index].coordinate == nil {
             if let nearest = closest(to: index, among: anchored, in: sorted), 
                abs(sorted[nearest].takenAt.timeIntervalSince(sorted[index].takenAt)) <= borrowSeconds {
                 museumOf[index] = museumOf[nearest]
@@ -55,18 +57,27 @@ public enum VisitPlanner {
             if let museum {
                 let key = "\(museum.id)|\(dayKey(photo.takenAt, timeZoneID: museum.timeZoneID))"
                 visits[key, default: VisitSuggestion(museum: museum, photos: [])].photos.append(photo)
-            } else if isRelevant(photo) {
+            } else {
                 unknown.append(photo)
             }
         }
-        // 미술관 앞을 지나며 찍은 사진만 있으면 제안하지 않습니다.
-        let known = visits.values.filter { $0.photos.contains(where: isRelevant) }
-
-        return (known + groupUnknown(unknown)).sorted { $0.date > $1.date }
+        return (visits.values + groupUnknown(unknown)).sorted { $0.date > $1.date }
     }
 
-    /// 작품으로 보이거나 명판인 사진
-    public static func isRelevant(_ photo: ScannedPhoto) -> Bool { photo.looksLikeArt || photo.kind == .label }
+    /// 그림·전시물 사진과 그 곁에서 찍은 명판만 찍은 순서대로 남깁니다. 미술관 안에서 찍었어도 사람·음식·풍경 사진은 제안하지 않습니다.
+    public static func exhibits(in photos: [ScannedPhoto]) -> [ScannedPhoto] {
+        let sorted = photos.filter { $0.looksLikeArt || $0.kind == .label }.sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
+        func isArt(_ photo: ScannedPhoto) -> Bool { photo.looksLikeArt && photo.kind != .label }
+        var isNear = sorted.map(isArt), last: Date?
+        for index in sorted.indices {
+            if isArt(sorted[index]) { last = sorted[index].takenAt } else if let last, sorted[index].takenAt.timeIntervalSince(last) <= labelSeconds { isNear[index] = true }
+        }
+        last = nil
+        for index in sorted.indices.reversed() {
+            if isArt(sorted[index]) { last = sorted[index].takenAt } else if let last, last.timeIntervalSince(sorted[index].takenAt) <= labelSeconds { isNear[index] = true }
+        }
+        return zip(sorted, isNear).filter(\.1).map(\.0)
+    }
 
     /// 목록에 없는 전시장: 시간과 장소가 이어지고 작품 사진이 2장 이상일 때만 제안합니다.
     private static func groupUnknown(_ photos: [ScannedPhoto]) -> [VisitSuggestion] {

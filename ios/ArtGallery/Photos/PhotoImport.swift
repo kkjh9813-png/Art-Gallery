@@ -26,12 +26,12 @@ enum PhotoImport {
 
     // MARK: 초안 만들기
 
-    static func draft(from asset: PHAsset, kind: PhotoKind = .art, included: Bool = true) async -> DraftPhoto? {
+    static func draft(from asset: PHAsset, kind: PhotoKind = .art) async -> DraftPhoto? {
         guard let image = await AssetLoader.image(for: asset, maxPixels: previewPixels, network: true),
               let preview = image.jpegData(compressionQuality: 0.75) else { return nil }
         let point = asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
         return DraftPhoto(assetID: asset.localIdentifier, takenAt: asset.creationDate, coordinate: point,
-                          width: asset.pixelWidth, height: asset.pixelHeight, kind: kind, isIncluded: included, preview: preview)
+                          width: asset.pixelWidth, height: asset.pixelHeight, kind: kind, preview: preview)
     }
 
     /// 사진 고르기 창에서 온 사진. 보관함 권한이 없어도 고른 사진은 읽을 수 있습니다.

@@ -49,6 +49,14 @@ public enum Wikidata {
             """)
     }
 
+    /// 그림에 무엇이 그려져 있는지
+    public static func depictsURL(_ id: String) -> URL? {
+        guard isID(id) else { return nil }
+        return url("SELECT DISTINCT ?l WHERE { wd:\(id) wdt:P180 ?x . ?x rdfs:label ?l FILTER(LANG(?l) IN (\"ko\",\"en\")) } LIMIT 200")
+    }
+
+    public static func decodeDepicts(_ data: Data) throws -> [String] { try rows(data).compactMap { $0["l"] } }
+
     private static func url(_ query: String) -> URL? {
         var parts = URLComponents(string: "https://query.wikidata.org/sparql")
         parts?.queryItems = [URLQueryItem(name: "format", value: "json"), URLQueryItem(name: "query", value: query)]

@@ -83,10 +83,13 @@ final class LibraryScanner {
 @ModelActor
 actor ScanWorker {
     /// 분석 방법을 크게 바꿔 전부 다시 보고 싶을 때만 올립니다.
-    static let version = 1
+    static let version = 2
     private static let batch = 40
 
-    func scan(report: @Sendable (ScanProgress) async -> Void) async throws {
+    /// 사진 한 장을 보고 종류와 전시물인지를 정합니다. 시험에서는 정해 둔 답으로 바꿔 끼웁니다.
+    typealias Look = @Sendable (CGImage, _ isInMuseum: Bool) throws -> (kind: PhotoKind, isArt: Bool)
+
+    func scan(look: Look = { try VisionAnalyzer.look(at: $0, isInMuseum: $1) }, report: @Sendable (ScanProgress) async -> Void) async throws {
         var assets: [String: PHAsset] = [:]
         var stamps: [AssetStamp] = []
         let options = PHFetchOptions()
@@ -106,6 +109,11 @@ actor ScanWorker {
             for id in diff.gone { if let record = records.removeValue(forKey: id) { modelContext.delete(record) } }
         }
 
+        // 구분 기준이 바뀌었으면 예전에 적어 둔 시각과 위치부터 지우고 새로 봅니다.
+        for record in records.values where record.version != Self.version { record.forget() }
+        try modelContext.save()
+
+        let museums = try allMuseums()
         var progress = ScanProgress(total: diff.toAnalyze.count)
         await report(progress)
         for (index, id) in diff.toAnalyze.enumerated() {
@@ -116,7 +124,7 @@ actor ScanWorker {
             guard let asset = assets[id] else { continue }
             let record = records[id] ?? ScanRecord(assetID: id)
             if record.modelContext == nil { modelContext.insert(record) }
-            if await !analyze(asset, into: record) { progress.skipped += 1 }
+            if await !analyze(asset, into: record, museums: museums, look: look) { progress.skipped += 1 }
 
             progress.done = index + 1
             if progress.done % Self.batch == 0 || progress.done == progress.total {
@@ -124,24 +132,42 @@ actor ScanWorker {
                 await report(progress)
             }
         }
+        try forgetStrayLabels()
         try modelContext.save()
     }
 
-    /// 사진을 볼 수 없었으면 false. 날짜와 위치는 그래도 기록합니다.
-    private func analyze(_ asset: PHAsset, into record: ScanRecord) async -> Bool {
+    /// 전시물 곁에서 찍지 않은 글자 사진(영수증·문서 등)의 시각과 위치를 지웁니다.
+    private func forgetStrayLabels() throws {
+        let records = try modelContext.fetch(FetchDescriptor<ScanRecord>())
+        let kept = Set(VisitPlanner.exhibits(in: records.compactMap(\.scanned)).map(\.id))
+        for record in records where record.takenAt != nil && !kept.contains(record.assetID) { record.forget() }
+    }
+
+    /// 사진을 볼 수 없었으면 false. 그림·전시물과 명판일 때만 시각과 위치를 적고, 나머지는 "봤음"만 적습니다.
+    private func analyze(_ asset: PHAsset, into record: ScanRecord, museums: [Museum], look: Look) async -> Bool {
+        record.forget()
+        record.modifiedAt = asset.modificationDate
+        record.version = 0
+        let point = asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        let isInMuseum = point.flatMap { nearestMuseum(to: $0, in: museums) } != nil
+        guard let image = await AssetLoader.image(for: asset, maxPixels: 768, network: false)?.cgImage,
+              let seen = try? look(image, isInMuseum) else { return false }
+        record.version = Self.version
+        guard seen.isArt || seen.kind == .label else { return true }
+        record.kindRaw = seen.kind.rawValue
+        record.looksLikeArt = seen.isArt
         record.takenAt = asset.creationDate
         record.latitude = asset.location?.coordinate.latitude
         record.longitude = asset.location?.coordinate.longitude
         record.width = asset.pixelWidth
         record.height = asset.pixelHeight
-        record.modifiedAt = asset.modificationDate
-        record.version = 0
-        guard let image = await AssetLoader.image(for: asset, maxPixels: 768, network: false)?.cgImage,
-              let signals = try? VisionAnalyzer.signals(of: image) else { return false }
-        record.kindRaw = PhotoClassifier.kind(for: signals).rawValue
-        record.looksLikeArt = PhotoClassifier.looksLikeArt(signals)
-        record.version = Self.version
         return true
+    }
+
+    private func allMuseums() throws -> [Museum] {
+        let places = try modelContext.fetch(FetchDescriptor<Place>()).map(\.museum)
+        let known = Set(places.map(\.id))
+        return places + MuseumDirectory.all.filter { !known.contains($0.id) }
     }
 
     /// 아직 저장하거나 넘기지 않은 사진으로 방문을 제안합니다.
@@ -153,9 +179,7 @@ actor ScanWorker {
             !savedIDs.contains(record.assetID)
                 && !(PhotoFingerprint(takenAt: record.takenAt, width: record.width, height: record.height).map(savedPrints.contains) ?? false)
         }
-        let places = try modelContext.fetch(FetchDescriptor<Place>()).map(\.museum)
-        let known = Set(places.map(\.id))
-        return VisitPlanner.plan(pending.compactMap(\.scanned), museums: places + MuseumDirectory.all.filter { !known.contains($0.id) })
+        return VisitPlanner.plan(pending.compactMap(\.scanned), museums: try allMuseums())
     }
 
     func setDismissed(_ ids: [String], _ value: Bool) throws {

@@ -19,6 +19,16 @@ public enum Wikipedia {
         return parts?.url
     }
 
+    /// 문서 전체. 그림의 부분별 뜻을 찾을 때 씁니다. 주소는 저장해 둔 출처입니다.
+    public static func fullTextURL(of page: URL) -> URL? {
+        guard page.scheme == "https", let host = page.host, host.hasSuffix(".wikipedia.org"), page.path.hasPrefix("/wiki/") else { return nil }
+        var parts = URLComponents(string: "https://\(host)/w/api.php")
+        parts?.queryItems = ["action": "query", "format": "json", "formatversion": "2", "titles": String(page.path.dropFirst(6)), "redirects": "1",
+                             "prop": "extracts|info", "inprop": "url", "explaintext": "1", "exsectionformat": "wiki"]
+            .sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return parts?.url
+    }
+
     /// 찾은 문서가 정말 이 작품의 문서인지. 제목이 같고 작가 이름이 본문에 나올 때만 믿습니다.
     public static func isAbout(_ article: WikiArticle, title: String, artist: String) -> Bool {
         func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }

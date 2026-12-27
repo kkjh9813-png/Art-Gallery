@@ -68,13 +68,15 @@ final class ArtworkWriter {
             guard artwork.modelContext != nil else { return }
             if let work = found.best { artwork.fillEmpty(from: work) } else { guesses[artwork.uuid] = found.candidates }
         }
-        if artwork.background.isEmpty, let article = await WikipediaClient.article(id: artwork.catalogID, title: artwork.title, artist: artwork.artist),
-           artwork.modelContext != nil, artwork.background.isEmpty {
+        let article = await WikipediaClient.article(id: artwork.catalogID, title: artwork.title, artist: artwork.artist)
+        guard artwork.modelContext != nil else { return } // 그사이 지워진 작품
+        if let article, artwork.background.isEmpty {
             artwork.background = article.summary
             artwork.backgroundSource = article.url.absoluteString
         }
-        guard artwork.modelContext != nil else { return } // 그사이 지워진 작품
         try? artwork.modelContext?.save()
+        await PartsFinder.fill(artwork, article: article?.url ?? URL(string: artwork.backgroundSource))
+        guard artwork.modelContext != nil else { return }
         let facts = ArtworkSource(title: artwork.title, artist: artwork.artist, year: artwork.year, medium: artwork.medium, period: artwork.period,
                                   label: artwork.labelText, background: artwork.background)
         guard let guide = try? await OnDeviceWriter.write(facts, image: preview), artwork.modelContext != nil else { return }

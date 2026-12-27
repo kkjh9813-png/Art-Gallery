@@ -31,6 +31,10 @@ jobs:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
+      - name: 사진을 내보내거나 바꾸는 코드가 없는지 확인
+        run: |
+          ! grep -rnE 'httpBody|httpMethod|uploadTask|upload\(|UIPasteboard|ShareLink|UIActivityViewController|PHAssetChangeRequest|PHAssetCreationRequest|deleteAssets|UIImageWriteToSavedPhotosAlbum' ArtGallery
+          [ "$(grep -rlE 'URLSession' ArtGallery)" = "ArtGallery/Net/WebClient.swift" ]
       - name: 빌드와 테스트
         env:
           ONLY: ${{ inputs.only }}

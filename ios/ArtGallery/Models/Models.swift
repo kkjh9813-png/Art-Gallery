@@ -71,6 +71,8 @@ final class Artwork {
     var backgroundSource: String = ""   // 위키백과 문서 주소. 출처 표시에 씁니다.
     var features: [String] = []
     var lookFor: [String] = []
+    var parts: [String] = []           // 부분별 의미. 한 줄에 "부분: 뜻"
+    var partsSource: String = ""       // 근거로 쓴 위키백과 문서 주소
     var labelText: String = ""
     var note: String = ""
     var isFavorite: Bool = false
@@ -79,6 +81,7 @@ final class Artwork {
     var autoAbout: String = ""
     var autoFeatures: [String] = []
     var autoLookFor: [String] = []
+    var autoParts: [String] = []
     var catalogID: String = ""         // 도감에서 찾은 작품이면 위키데이터 번호
     var place: Place?
     var exhibition: Exhibition?
@@ -157,6 +160,7 @@ final class ArtPhoto {
 }
 
 /// 사진 보관함을 이미 분석했다는 기록. 같은 사진을 다시 분석하지 않는 데 씁니다.
+/// 시각과 위치는 그림·전시물과 그 명판에만 적습니다. 다른 사진은 주소와 "봤음"만 남습니다.
 /// 기기마다 다른 정보라 나중에 동기화를 켜도 이것은 동기화하지 않습니다.
 @Model
 final class ScanRecord {
@@ -173,6 +177,17 @@ final class ScanRecord {
     var isDismissed: Bool = false
 
     init(assetID: String) { self.assetID = assetID }
+
+    /// 전시물이 아닌 사진: 다시 분석하지 않게 "봤음"만 남기고 언제 어디서 찍었는지는 지웁니다.
+    func forget() {
+        takenAt = nil
+        latitude = nil
+        longitude = nil
+        width = 0
+        height = 0
+        kindRaw = PhotoKind.art.rawValue
+        looksLikeArt = false
+    }
 
     var scanned: ScannedPhoto? {
         guard let takenAt else { return nil }

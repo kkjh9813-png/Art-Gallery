@@ -12,12 +12,12 @@ struct ArtworkEditView: View {
     @State private var date: Date
     @State private var location: LocationChoice
 
-    private struct Fields: Equatable { var title, artist, year, medium, period, about, features, lookFor, background, label: String }
+    private struct Fields: Equatable { var title, artist, year, medium, period, about, features, lookFor, parts, background, label: String }
 
     init(artwork: Artwork) {
         self.artwork = artwork
         _text = State(initialValue: Fields(title: artwork.title, artist: artwork.artist, year: artwork.year, medium: artwork.medium, period: artwork.period,
-                                           about: artwork.about, features: artwork.features.joined(separator: "\n"), lookFor: artwork.lookFor.joined(separator: "\n"),
+                                           about: artwork.about, features: artwork.features.joined(separator: "\n"), lookFor: artwork.lookFor.joined(separator: "\n"), parts: artwork.parts.joined(separator: "\n"),
                                            background: artwork.background, label: artwork.labelText))
         _hasDate = State(initialValue: artwork.takenAt != nil)
         _date = State(initialValue: artwork.takenAt ?? .now)
@@ -40,6 +40,7 @@ struct ArtworkEditView: View {
                 }
                 LocationSection(choice: $location, near: nil)
                 Section("작품 설명") { TextField("설명", text: $text.about, axis: .vertical) }
+                Section("부분별 의미 (한 줄에 \"부분: 뜻\")") { TextField("예: 다리: 일본 판화에 대한 관심", text: $text.parts, axis: .vertical) }
                 Section("특징 (한 줄에 하나씩)") { TextField("특징", text: $text.features, axis: .vertical) }
                 Section("이렇게 보세요 (한 줄에 하나씩)") { TextField("감상 포인트", text: $text.lookFor, axis: .vertical) }
                 Section("배경 이야기") { TextField("배경", text: $text.background, axis: .vertical) }
@@ -65,6 +66,8 @@ struct ArtworkEditView: View {
         artwork.about = text.about
         artwork.features = lines(text.features)
         artwork.lookFor = lines(text.lookFor)
+        if lines(text.parts) != artwork.parts { artwork.partsSource = "" }
+        artwork.parts = lines(text.parts)
         artwork.background = text.background
         artwork.labelText = text.label
         artwork.takenAt = hasDate ? date : nil

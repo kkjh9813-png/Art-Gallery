@@ -27,6 +27,13 @@ final class AppTests: XCTestCase {
             area.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
         }
     }
+    /// 세로로 찍은, 전시물이 아닌 사진
+    private func familyImage() -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).jpegData(withCompressionQuality: 0.9) { area in
+            UIColor.green.setFill()
+            area.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+        }
+    }
     private func draft(_ data: Data, _ kind: PhotoKind, id: String, included: Bool = true) -> DraftPhoto {
         DraftPhoto(assetID: id, takenAt: Date(timeIntervalSince1970: 1_754_742_720), width: 800, height: 600, kind: kind, isIncluded: included, preview: data)
     }
@@ -72,7 +79,7 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(choice.resolve(in: context).exhibition?.uuid, choice.resolve(in: context).exhibition?.uuid)
     }
 
-    func testRewritingKeepsMyWords() {
+    func testRewritingKeepsMyWords() async {
         let artwork = Artwork(takenAt: nil, place: nil, exhibition: nil)
         context.insert(artwork)
         artwork.about = "내가 쓴 설명"
@@ -82,6 +89,10 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(artwork.about, "내가 쓴 설명", "두 번 눌러도 직접 쓴 글은 그대로")
         XCTAssertEqual(artwork.features, ["특징 2"])
         XCTAssertEqual(artwork.lookFor, ["보기 1", "내가 덧붙인 줄"])
+
+        artwork.parts = ["다리: 내가 쓴 뜻"]
+        await PartsFinder.fill(artwork, article: nil)
+        XCTAssertEqual(artwork.parts, ["다리: 내가 쓴 뜻"])
     }
 
     /// 보호 수준은 실제 아이폰에서만 효과가 있고, 여기서는 저장소가 그대로 열리는지만 확인합니다.
@@ -242,18 +253,27 @@ final class AppTests: XCTestCase {
         let museum = MuseumDirectory.all[0]
         let point = try XCTUnwrap(museum.coordinate)
         let start = Date().addingTimeInterval(-86_400)
-        let images = [plainImage(), labelImage(), labelImage()]
+        let images = [plainImage(), labelImage(), labelImage(), familyImage()]
         try await PHPhotoLibrary.shared().performChanges {
             for (index, data) in images.enumerated() {
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .photo, data: data, options: nil)
                 request.creationDate = start.addingTimeInterval(Double(index) * 60)
-                if index < 2 { request.location = CLLocation(latitude: point.latitude, longitude: point.longitude) } // 마지막 사진은 위치 없음
+                if index != 2 { request.location = CLLocation(latitude: point.latitude, longitude: point.longitude) } // 세 번째 사진은 위치 없음
             }
         }
 
+        // 가상 아이폰의 Vision은 그림을 구분하지 못해, 가로로 긴 갈색 사진만 전시물이라고 정해 둡니다.
+        let look: ScanWorker.Look = { image, isInMuseum in
+            let kind = PhotoClassifier.kind(for: try VisionAnalyzer.signals(of: image))
+            return (kind, kind != .label && isInMuseum && image.width > image.height)
+        }
         let first = Recorder()
-        try await ScanWorker(modelContainer: container).scan { await first.set($0) }
+        try await ScanWorker(modelContainer: container).scan(look: look) { await first.set($0) }
+        // 전시물이 아닌 사진은 시각도 위치도 적지 않는다
+        let records = try ModelContext(container).fetch(FetchDescriptor<ScanRecord>())
+        XCTAssertGreaterThanOrEqual(records.filter { $0.takenAt == nil }.count, 1)
+        XCTAssertTrue(records.allSatisfy { $0.looksLikeArt || $0.kindRaw == PhotoKind.label.rawValue || ($0.takenAt == nil && $0.latitude == nil && $0.longitude == nil && $0.width == 0) })
         let total = await first.last.total
         XCTAssertGreaterThanOrEqual(total, 3)
         let skipped = await first.last.skipped
@@ -263,7 +283,7 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(found.photos.count, 3, "위치 없는 명판도 같은 방문으로 묶는다")
 
         let second = Recorder()
-        try await ScanWorker(modelContainer: container).scan { await second.set($0) }
+        try await ScanWorker(modelContainer: container).scan(look: look) { await second.set($0) }
         let again = await second.last.total
         XCTAssertEqual(again, 0, "바뀌지 않은 사진은 다시 분석하지 않는다")
 

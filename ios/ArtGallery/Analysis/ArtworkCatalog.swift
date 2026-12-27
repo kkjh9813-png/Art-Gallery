@@ -119,6 +119,12 @@ actor ArtworkCatalog {
         return Found(best: isSure ? works.first { $0.id == near[0].id } : nil, candidates: works)
     }
 
+    /// 그림에 그려진 것들의 이름
+    func depicted(in id: String) async -> [String] {
+        guard Self.isOn, let url = Wikidata.depictsURL(id), let data = try? await fetch(url) else { return [] }
+        return (try? Wikidata.decodeDepicts(data)) ?? []
+    }
+
     /// 번호로 제목·작가·연도 등을 가져옵니다(주어진 순서대로).
     func works(_ ids: [String]) async -> [CatalogWork] {
         let missing = ids.filter { details[$0] == nil }

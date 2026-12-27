@@ -13,6 +13,12 @@ enum WikipediaClient {
         return []
     }
 
+    /// 문서 전체의 글
+    static func fullText(of page: URL) async -> String? {
+        guard ArtworkCatalog.isOn, let url = Wikipedia.fullTextURL(of: page), let data = try? await WebClient.get(url) else { return nil }
+        return try? Wikipedia.decode(data).first?.summary
+    }
+
     /// 작품을 다룬 문서의 첫머리. 번호를 알면 그 문서를, 모르면 제목과 작가가 모두 맞는 문서만 씁니다.
     static func article(id: String, title: String, artist: String) async -> WikiArticle? {
         guard ArtworkCatalog.isOn else { return nil }

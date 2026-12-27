@@ -49,6 +49,13 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(plan([photo("1", 0, cafe), photo("2", 5, far)]).isEmpty, "떨어진 두 곳을 한 방문으로 합치지 않는다")
     }
 
+    func testOnlyExhibitsAreSuggested() {
+        let visits = plan([photo("그림", 0, orsay), photo("친구", 1, orsay, art: false), photo("명판", 2, orsay, .label, art: false),
+                           photo("카페 영수증", 90, orsay, .label, art: false), photo("점심", 91, orsay, art: false)])
+        XCTAssertEqual(visits.flatMap(\.photos).map(\.id), ["그림", "명판"], "미술관 안에서 찍었어도 전시물과 그 명판만")
+        XCTAssertEqual(VisitPlanner.exhibits(in: [photo("명판 먼저", 0, orsay, .label, art: false), photo("그림", 5, orsay)]).count, 2)
+    }
+
     func testPlannerIsFastOnLargeLibrary() {
         let many = (0..<30_000).map { photo("\($0)", Double($0) * 7, $0 % 3 == 0 ? orsay : nil) }
         let start = Date()
@@ -184,6 +191,38 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(Wikidata.detailURL(["} DROP"]))
         XCTAssertEqual(Wikidata.thumbnailURL(file: "Origin-of-the-World.jpg", md5: "3f00")?.absoluteString,
                        "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Origin-of-the-World.jpg/330px-Origin-of-the-World.jpg")
+    }
+
+    func testMeaningsComeFromTheArticle() throws {
+        let article = """
+        시험 그림은 1500년에 그린 작품이다.
+        == 소장 내력 ==
+        왕이 샀다.
+        === 묘사 ===
+        이 거울은 재산을 상징한다고 적힌 장부가 있다.
+        == 묘사 ==
+        방 한가운데 두 사람이 서 있다.
+        === 상징 ===
+        발치의 개는 부부의 충실함을 상징한다. 창가의 과일은 부유함을 나타낸다는 해석이 있다.
+        == 각주 ==
+        상징에 관한 책.
+        """
+        let text = Meanings.excerpt(article, length: 500)
+        XCTAssertTrue(text.hasPrefix("발치의 개는"), "상징을 다룬 곳을 먼저")
+        XCTAssertTrue(text.contains("두 사람"))
+        XCTAssertFalse(text.contains("장부") || text.contains("책"), "소장 내력과 각주는 뺀다")
+        XCTAssertEqual(Meanings.excerpt("첫머리뿐인 글", length: 3), "첫머리")
+        XCTAssertLessThanOrEqual(Meanings.excerpt(article, length: 20).count, 21)
+
+        XCTAssertEqual(Meanings.sentences(in: text).count, 2)
+        let real = Meanings.Part(name: "개", meaning: "충실함을 뜻합니다.", quote: "개는 부부의 충실함을 상징한다")
+        let invented = Meanings.Part(name: "모자", meaning: "권력을 뜻합니다.", quote: "모자는 왕의 권력을 상징한다")
+        XCTAssertEqual(Meanings.grounded([real, invented, real], in: text).map(\.line), ["개: 충실함을 뜻합니다."], "지어낸 뜻과 겹친 것은 버린다")
+        XCTAssertEqual(Meanings.commonSymbols(for: ["Skull", "사람", "table"]).count, 1)
+
+        let page = try XCTUnwrap(URL(string: "https://ko.wikipedia.org/wiki/%EC%8B%9C%EB%85%80%EB%93%A4"))
+        XCTAssertTrue(try XCTUnwrap(Wikipedia.fullTextURL(of: page)).absoluteString.contains("titles=%EC%8B%9C%EB%85%80%EB%93%A4"))
+        XCTAssertNil(Wikipedia.fullTextURL(of: URL(string: "https://example.com/wiki/A")!))
     }
 
     func testArticleMustNameTheArtist() {
