@@ -60,6 +60,10 @@ struct MapScreen: View {
                 if let point = museum.coordinate { Marker(museum.name, systemImage: "building.columns", coordinate: point.location).tint(.gray) }
             }
         }
+        .onAppear {
+            guard region == nil, let start = startRegion else { return }
+            position = .region(start)
+        }
         .onMapCameraChange(frequency: .onEnd) { region = $0.region }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 8) {
@@ -76,6 +80,23 @@ struct MapScreen: View {
         }
         .sheet(item: $opened) { PinSheet(pins: $0.pins) }
     }
+
+    /// 처음 보여 줄 범위. 여러 대륙에 걸쳐 한 화면에 담기 어려우면 가장 최근에 다녀온 나라를 보여 줍니다.
+    private var startRegion: MKCoordinateRegion? {
+        let visited = places.filter { $0.coordinate != nil && !($0.artworks ?? []).isEmpty }
+        func region(_ places: [Place]) -> MKCoordinateRegion? {
+            let points = places.compactMap(\.coordinate)
+            guard let south = points.map(\.latitude).min(), let north = points.map(\.latitude).max(),
+                  let west = points.map(\.longitude).min(), let east = points.map(\.longitude).max() else { return nil }
+            return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (south + north) / 2, longitude: (west + east) / 2),
+                                      span: MKCoordinateSpan(latitudeDelta: max((north - south) * 1.5, 0.05), longitudeDelta: max((east - west) * 1.5, 0.05)))
+        }
+        guard let all = region(visited), all.span.longitudeDelta > 60 || all.span.latitudeDelta > 60 else { return region(visited) }
+        let latest = visited.max { lastVisit($0) < lastVisit($1) }
+        return region(visited.filter { $0.country == latest?.country })
+    }
+
+    private func lastVisit(_ place: Place) -> Date { (place.artworks ?? []).compactMap(\.takenAt).max() ?? .distantPast }
 
     private var missingText: String? {
         let missing = places.filter { $0.coordinate == nil && !($0.artworks ?? []).isEmpty }.map(\.name)

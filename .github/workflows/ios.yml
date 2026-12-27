@@ -29,7 +29,7 @@ jobs:
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEVICE" &
           FLAGS=(-project ArtGallery.xcodeproj -scheme ArtGallery -destination "id=$DEVICE" -derivedDataPath build
-            -parallel-testing-enabled NO -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO)
+            -parallel-testing-enabled NO -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGN_IDENTITY=-)
           SHOW='^/.*(error|warning):|^error:|Test Case.*(passed|failed|skipped)|\*\* |Executed'
           xcodebuild build-for-testing "${FLAGS[@]}" 2>&1 | tee build.log | grep -E "$SHOW"
           wait
@@ -46,7 +46,8 @@ jobs:
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
-          for tab in library visits discover map settings; do
+          xcrun simctl privacy "$DEVICE" grant photos com.example.artgallery
+          for tab in detail library visits discover map settings; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"

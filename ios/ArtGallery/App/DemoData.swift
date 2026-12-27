@@ -6,6 +6,7 @@ import SwiftUI
 enum DemoData {
     #if DEBUG
     static var isRequested: Bool { CommandLine.arguments.contains("-demo") }
+    static var opensDetail: Bool { UserDefaults.standard.string(forKey: "tab") == "detail" }
     static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap(AppTab.init(rawValue:)) ?? .library }
 
     @MainActor static func fillIfRequested(_ container: ModelContainer) {
@@ -46,6 +47,7 @@ enum DemoData {
     }
     #else
     static let isRequested = false
+    static let opensDetail = false
     static let startTab = AppTab.library
     static func fillIfRequested(_ container: ModelContainer) {}
     #endif

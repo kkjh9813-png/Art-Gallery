@@ -8,11 +8,12 @@ struct LibraryView: View {
     @Query(sort: \Artwork.takenAt, order: .reverse) private var artworks: [Artwork]
     @State private var filter = ArtworkFilter()
     @State private var isFiltering = false
+    @State private var path: [Route] = []
 
     private var found: [Artwork] { artworks.filter { filter.matches($0.facts) } }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 if !found.isEmpty { ArtworkGrid(artworks: found).padding() }
             }
@@ -46,6 +47,7 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $isFiltering) { FilterView(filter: $filter) }
             .galleryDestinations()
+            .onAppear { if DemoData.opensDetail, path.isEmpty, let last = artworks.last { path = [.artwork(last)] } }
         }
     }
 }
