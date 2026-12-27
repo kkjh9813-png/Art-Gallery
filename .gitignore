@@ -1,0 +1,7 @@
+node_modules/
+# 사용자 사진·데이터베이스·비밀 키는 절대 커밋하지 않습니다.
+data/
+.env
+.env.*
+!.env.example
+*.key

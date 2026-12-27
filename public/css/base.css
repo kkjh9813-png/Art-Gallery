@@ -1,0 +1,47 @@
+/* 색·글자·여백의 기준. 전체 분위기를 바꾸려면 이 파일의 변수만 고치면 됩니다. */
+:root {
+  color-scheme: light dark;
+  --wall: #eef0ee;      /* 전시장 벽 */
+  --label: #ffffff;     /* 명판 */
+  --ink: #1d2729;
+  --ink-soft: #566366;
+  --line: #d3d9d6;
+  --accent: #1f5a50;    /* 비리디언 */
+  --on-accent: #ffffff;
+  --accent-soft: #dce8e4;
+  --danger: #a5342a;
+  --shadow: 0 1px 2px rgb(20 35 35 / .10), 0 6px 18px rgb(20 35 35 / .07);
+  --radius: 6px;
+  --gap: 16px;
+  --tabs-height: 60px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wall: #171b1d; --label: #22282a; --ink: #e9eeec; --ink-soft: #a3b0ad; --line: #38413f;
+    --accent: #7fc4b3; --on-accent: #10211d; --accent-soft: #29403a; --danger: #f0958b;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4);
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--wall); color: var(--ink);
+  font: 16px/1.65 Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
+h1 { font-size: 1.6rem; line-height: 1.3; letter-spacing: -.02em; }
+h2 { font-size: 1.15rem; line-height: 1.4; letter-spacing: -.01em; }
+h3 { font-size: 1rem; line-height: 1.4; }
+ul { list-style: none; }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 16px calc(var(--tabs-height) + 40px + env(safe-area-inset-bottom)); }
+.soft { color: var(--ink-soft); }
+.small { font-size: .875rem; }
+.pre { white-space: pre-wrap; }
+@media (min-width: 760px) { main { padding: calc(var(--tabs-height) + 32px) 24px 64px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
