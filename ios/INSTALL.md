@@ -44,11 +44,12 @@ Admin 키는 권한이 큽니다. 쓰지 않게 되면 5번 화면에서 폐기�
 
 SideStore라는 도구로 설치합니다. **Apple 공식 도구가 아니고 Apple 계정으로 로그인해야 합니다.** 꺼려지면 이 용도로만 쓸 Apple 계정을 따로 만드는 것을 권합니다. iOS 버전에 따라 안 될 수 있으니 먼저 [공식 안내](https://docs.sidestore.io/docs/installation/prerequisites)를 확인하세요.
 
-1. **앱 파일 받기:** GitHub 저장소 → **Actions** → **iOS** → 초록색 체크가 있는 맨 위 실행 → 아래쪽 Artifacts의 **ArtGallery-ipa**. 받은 zip을 풀면 `ArtGallery.ipa`가 나옵니다. 아이폰에서 받으면 파일 앱에서 눌러 풉니다.
-2. **SideStore 설치:** [공식 안내](https://docs.sidestore.io/docs/installation/prerequisites)대로 PC에 아이폰을 연결해 SideStore를 설치합니다.
-3. **아이폰 설정:** 설정 → 개인정보 보호 및 보안 → **개발자 모드**를 켭니다. 그다음 설정 → 일반 → VPN 및 기기 관리에서 내 계정을 신뢰합니다.
-4. **앱 설치:** 아이폰에서 안내에 나온 VPN 앱을 켠 뒤, SideStore의 My Apps → **+** → `ArtGallery.ipa`를 고릅니다.
-5. **갱신:** 7일 안에 SideStore에서 Refresh를 누릅니다. 이때는 PC가 필요 없습니다.
+1. **앱 파일 받기 (PC에서):** GitHub 저장소 → **Actions** → **iOS** → 초록색 체크가 있는 맨 위 실행 → 아래쪽 Artifacts의 **ArtGallery-ipa**. 받은 zip을 풀면 `ArtGallery.ipa`가 나옵니다.
+2. **PC 준비 (윈도우):** [Apple의 iTunes](https://apple.co/ms)와 [iloader](https://github.com/nab138/iloader/releases)를 설치합니다. iloader는 이 주소나 iloader.app에서만 받으세요.
+3. **연결:** 아이폰을 케이블로 연결하고, 아이폰에 뜨는 "이 컴퓨터를 신뢰"를 허용합니다. iloader를 열고 Apple 계정으로 로그인합니다.
+4. **SideStore와 앱 설치:** iloader에서 SideStore를 설치하고, 이어서 IPA 가져오기로 `ArtGallery.ipa`를 설치합니다. PC를 매주 쓸 수 있다면 SideStore 없이 `ArtGallery.ipa`만 설치하고 7일마다 같은 방법으로 덮어 설치해도 됩니다.
+5. **아이폰 설정:** 설정 → 일반 → VPN 및 기기 관리에서 내 계정을 신뢰하고, 설정 → 개인정보 보호 및 보안 → **개발자 모드**를 켭니다. (개발자 모드 메뉴는 앱을 설치한 뒤에 나타납니다.)
+6. **PC 없이 갱신하기:** [SideStore 안내](https://docs.sidestore.io/docs/installation/prerequisites)에 나온 LocalDevVPN을 앱스토어에서 받아 켭니다. SideStore의 My Apps에서 **+** 로 `ArtGallery.ipa`를 한 번 설치해 두면, 그다음부터는 7일 안에 Refresh만 누르면 됩니다. 이미 설치한 앱 위에 덮어 설치하고, 먼저 지우지 마세요.
 
 기간이 지나면 앱이 열리지 않지만 기록은 남아 있고, 갱신하면 다시 열립니다. **앱을 지우면 기록도 지워지니** 지우지 말고 갱신하세요.
 
