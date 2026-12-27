@@ -34,6 +34,12 @@ final class ArtworkWriter {
         enqueue([artwork])
     }
 
+    /// 모든 기록을 지울 때 남은 일과 후보도 버립니다.
+    func reset() {
+        queue = []
+        guesses = [:]
+    }
+
     private func run(identify: Bool) async {
         while !queue.isEmpty {
             let artwork = queue.removeFirst()
@@ -60,6 +66,7 @@ final class ArtworkWriter {
             artwork.background = article.summary
             artwork.backgroundSource = article.url.absoluteString
         }
+        guard artwork.modelContext != nil else { return } // 그사이 지워진 작품
         try? artwork.modelContext?.save()
         let facts = ArtworkSource(title: artwork.title, artist: artwork.artist, year: artwork.year, medium: artwork.medium, period: artwork.period,
                                   label: artwork.labelText, background: artwork.background)
@@ -70,11 +77,20 @@ final class ArtworkWriter {
 }
 
 extension Artwork {
-    /// 직접 쓴 글은 그대로 두고, 비어 있거나 자동으로 채운 글만 바꿉니다.
+    /// 비어 있거나, 전에 자동으로 넣은 그대로인 글만 바꿉니다. 직접 쓰거나 고친 글은 항목마다 지킵니다.
     func apply(_ guide: WrittenGuide) {
-        if about.isEmpty || isAIWritten { about = guide.about }
-        if features.isEmpty || isAIWritten { features = guide.features }
-        if lookFor.isEmpty || isAIWritten { lookFor = guide.lookFor }
-        isAIWritten = true
+        if about.isEmpty || about == autoAbout {
+            about = guide.about
+            autoAbout = guide.about
+            isAIWritten = true
+        }
+        if features.isEmpty || features == autoFeatures {
+            features = guide.features
+            autoFeatures = guide.features
+        }
+        if lookFor.isEmpty || lookFor == autoLookFor {
+            lookFor = guide.lookFor
+            autoLookFor = guide.lookFor
+        }
     }
 }

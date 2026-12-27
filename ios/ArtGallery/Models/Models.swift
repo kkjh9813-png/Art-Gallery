@@ -74,7 +74,11 @@ final class Artwork {
     var labelText: String = ""
     var note: String = ""
     var isFavorite: Bool = false
-    var isAIWritten: Bool = false     // 자동으로 채운 설명(직접 고치면 꺼집니다)
+    var isAIWritten: Bool = false     // 지금 설명이 자동으로 쓴 글인지(안내 문구용)
+    // 자동으로 넣은 글의 사본. 지금 글이 이것과 같을 때만 다시 써도 됩니다. 조금이라도 다르면 직접 쓴 글입니다.
+    var autoAbout: String = ""
+    var autoFeatures: [String] = []
+    var autoLookFor: [String] = []
     var catalogID: String = ""         // 도감에서 찾은 작품이면 위키데이터 번호
     var place: Place?
     var exhibition: Exhibition?
@@ -112,7 +116,11 @@ final class Artwork {
         if year.isEmpty { year = work.year }
         if medium.isEmpty { medium = work.medium }
         if period.isEmpty { period = work.movement }
-        if about.isEmpty { about = work.factSentences; isAIWritten = !about.isEmpty }
+        if about.isEmpty {
+            about = work.factSentences
+            autoAbout = about
+            isAIWritten = !about.isEmpty
+        }
         catalogID = work.id
     }
 }

@@ -53,7 +53,7 @@ final class AppTests: XCTestCase {
             return item
         }
         let far = try XCTUnwrap(MuseumDirectory.all.firstIndex { $0.name == "오르세 미술관" })
-        var groups = await DraftGroups.make([photo(0, 0), photo(5, nil), photo(9, 0), photo(4000, far)], in: context)
+        var groups = DraftGroups.make([photo(0, 0), photo(5, nil), photo(9, 0), photo(4000, far)], in: context)
         XCTAssertEqual(groups.map { $0.location.museum?.name }, [MuseumDirectory.all[0].name, "오르세 미술관"])
         XCTAssertEqual(groups.map(\.drafts.count), [3, 1])
 
@@ -70,6 +70,28 @@ final class AppTests: XCTestCase {
         choice.show = .new
         choice.title = "기획전"
         XCTAssertEqual(choice.resolve(in: context).exhibition?.uuid, choice.resolve(in: context).exhibition?.uuid)
+    }
+
+    func testRewritingKeepsMyWords() {
+        let artwork = Artwork(takenAt: nil, place: nil, exhibition: nil)
+        context.insert(artwork)
+        artwork.about = "내가 쓴 설명"
+        artwork.apply(WrittenGuide(about: "자동 1", features: ["특징 1"], lookFor: ["보기 1"]))
+        artwork.lookFor.append("내가 덧붙인 줄")
+        artwork.apply(WrittenGuide(about: "자동 2", features: ["특징 2"], lookFor: ["보기 2"]))
+        XCTAssertEqual(artwork.about, "내가 쓴 설명", "두 번 눌러도 직접 쓴 글은 그대로")
+        XCTAssertEqual(artwork.features, ["특징 2"])
+        XCTAssertEqual(artwork.lookFor, ["보기 1", "내가 덧붙인 줄"])
+    }
+
+    /// 보호 수준은 실제 아이폰에서만 효과가 있고, 여기서는 저장소가 그대로 열리는지만 확인합니다.
+    func testProtectionKeepsFilesReadable() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder.appending(path: "in"), withIntermediateDirectories: true)
+        let file = folder.appending(path: "in/a")
+        try Data("기록".utf8).write(to: file)
+        DataProtection.apply(to: folder)
+        XCTAssertEqual(try Data(contentsOf: file), Data("기록".utf8))
     }
 
     func testChosenWorkFillsDetails() async throws {
@@ -103,7 +125,11 @@ final class AppTests: XCTestCase {
             return Data(#"{"results":{"bindings":[{"i":{"value":"http://w/entity/Q2"},"ko":{"value":"네모"}},{"i":{"value":"http://w/entity/Q1"},"ko":{"value":"동그라미"}}]}}"#.utf8)
         }
         let catalog = ArtworkCatalog(folder: folder, famous: [], fetch: fetch)
+        // 직접 등록한 장소라면 위치를 보내지 않는다
         await catalog.prepare(near: Coordinate(latitude: 1, longitude: 1))
+        let nothing = await catalog.identify(images["A.jpg"]!)
+        XCTAssertTrue(nothing.candidates.isEmpty)
+        await catalog.prepare(near: MuseumDirectory.all[0].coordinate)
         // 회색 벽에 걸린 모습
         let photo = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 700)).image { area in
             UIColor.lightGray.setFill(); area.fill(CGRect(x: 0, y: 0, width: 900, height: 700))
@@ -119,6 +145,9 @@ final class AppTests: XCTestCase {
         })
         let again = await reopened.identify(photo)
         XCTAssertEqual(again.candidates.first?.id, "Q1")
+
+        await reopened.clear()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "모두 지우면 다녀온 곳의 흔적이 남지 않는다")
     }
 
     func testVisionTellsLabelFromPicture() throws {

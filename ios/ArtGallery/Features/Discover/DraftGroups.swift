@@ -18,7 +18,7 @@ struct DraftGroup: Identifiable {
 
 enum DraftGroups {
     @MainActor
-    static func make(_ drafts: [DraftPhoto], in context: ModelContext) async -> [DraftGroup] {
+    static func make(_ drafts: [DraftPhoto], in context: ModelContext) -> [DraftGroup] {
         let mine = ((try? context.fetch(FetchDescriptor<Place>())) ?? []).map(\.museum)
         let known = Set(mine.map(\.id))
         let museums = mine + MuseumDirectory.all.filter { !known.contains($0.id) }
@@ -27,12 +27,9 @@ enum DraftGroups {
         var groups: [DraftGroup] = []
         for found in groupForImport(drafts.map { ImportPhoto(id: $0.id, takenAt: $0.takenAt, coordinate: $0.coordinate) }, museums: museums) {
             let photos = found.ids.compactMap { byID[$0] }
-            var museum = found.museum
-            if museum == nil, let point = photos.compactMap(\.coordinate).first {
-                museum = try? await PlaceSearch.museums(around: point, radius: 200).first // 앱이 모르는 곳은 Apple 지도에 물어봅니다.
-            }
+            // 앱이 모르는 곳이면 비워 둡니다. 사진 위치는 사용자가 장소 고르기에서 버튼을 눌렀을 때만 밖으로 보냅니다.
             let date = photos.compactMap(\.takenAt).first
-            groups.append(DraftGroup(location: LocationChoice(museum: museum, exhibition: exhibition(for: museum, on: date, in: context)), drafts: photos))
+            groups.append(DraftGroup(location: LocationChoice(museum: found.museum, exhibition: exhibition(for: found.museum, on: date, in: context)), drafts: photos))
         }
         return groups
     }

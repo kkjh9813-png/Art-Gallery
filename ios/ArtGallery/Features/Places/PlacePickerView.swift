@@ -12,6 +12,8 @@ struct PlacePickerView: View {
     @State private var nearby: [Museum] = []
     @State private var results: [Museum] = []
     @State private var notice: String?
+    @State private var nearbyNotice: String?
+    @State private var isSearching = false
 
     private func matches(_ list: [Museum]) -> [Museum] {
         text.isEmpty ? list : list.filter { "\($0.name) \($0.city) \($0.country)".localizedCaseInsensitiveContains(text) }
@@ -21,7 +23,13 @@ struct PlacePickerView: View {
         NavigationStack {
             List {
                 rows("내 장소", matches(places.map(\.museum)))
-                if text.isEmpty { rows("사진을 찍은 곳 근처", nearby) }
+                if text.isEmpty, let near {
+                    if nearby.isEmpty {
+                        Section {
+                            Button("근처 미술관 찾기", systemImage: "mappin.and.ellipse") { Task { await searchNearby(near) } }.disabled(isSearching)
+                        } footer: { Text(nearbyNotice ?? "누르면 사진을 찍은 위치를 Apple 지도에 보내 찾습니다. 사진은 보내지 않습니다.") }
+                    } else { rows("사진을 찍은 곳 근처", nearby) }
+                }
                 rows("Apple 지도에서 찾은 곳", results)
                 if !text.isEmpty {
                     Section {
@@ -37,7 +45,6 @@ struct PlacePickerView: View {
             .onChange(of: text) { results = []; notice = nil }
             .navigationTitle("장소 고르기").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("취소") { dismiss() } }
-            .task { if let near { nearby = (try? await PlaceSearch.museums(around: near, radius: 1000)) ?? [] } }
         }
     }
 
@@ -57,6 +64,17 @@ struct PlacePickerView: View {
     }
 
     private func pick(_ museum: Museum?) { onPick(museum); dismiss() }
+
+    private func searchNearby(_ point: Coordinate) async {
+        isSearching = true
+        defer { isSearching = false }
+        do {
+            nearby = try await PlaceSearch.museums(around: point, radius: 1000)
+            nearbyNotice = nearby.isEmpty ? "근처에서 찾은 미술관이 없어요." : nil
+        } catch {
+            nearbyNotice = "연결하지 못했어요. 다시 시도해 주세요."
+        }
+    }
 
     private func search() async {
         guard !text.isEmpty else { return }

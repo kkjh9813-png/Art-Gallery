@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(PhotoLibrary.self) private var library
     @Environment(LibraryScanner.self) private var scanner
+    @Environment(ArtworkWriter.self) private var writer
     @Environment(\.modelContext) private var context
     @Environment(\.openURL) private var openURL
     @AppStorage(SettingKey.autoScan) private var autoScan = true
@@ -51,7 +52,7 @@ struct SettingsView: View {
                 } footer: { Text("앱을 열 때마다 본인 확인을 합니다.") }
 
                 Section("개인정보") {
-                    Text("사진과 기록은 이 아이폰에만 저장됩니다. 사진 분석과 AI 설명도 이 아이폰 안에서 처리합니다. 밖으로 나가는 것은 지도를 볼 때 Apple에 전달되는 지역·검색어와, 작품 정보를 찾을 때 위키백과·위키데이터에 전달되는 미술관의 대략적인 위치와 작품 제목·작가뿐입니다.")
+                    Text("사진과 기록은 이 아이폰에만 저장됩니다. 사진 분석과 AI 설명도 이 아이폰 안에서 처리합니다. 밖으로 나가는 것은 두 가지입니다. 지도를 보거나 장소를 찾을 때 보고 있는 지역과 검색어가 Apple에 전달되고, 「근처 미술관 찾기」를 누르면 사진을 찍은 위치도 전달됩니다. 작품 정보를 찾을 때는 앱에 든 미술관의 위치와 작품 제목·작가·번호가 위키백과·위키데이터에 전달됩니다. 직접 등록한 장소의 위치는 보내지 않습니다.")
                         .font(.footnote)
                 }
                 Section { Button("모든 기록 삭제", role: .destructive) { isDeleting = true } }
@@ -76,10 +77,14 @@ struct SettingsView: View {
     }
 
     private func deleteAll() {
+        writer.reset()
         for artwork in (try? context.fetch(FetchDescriptor<Artwork>())) ?? [] { context.delete(artwork) }
         for place in (try? context.fetch(FetchDescriptor<Place>())) ?? [] { context.delete(place) }
         for record in (try? context.fetch(FetchDescriptor<ScanRecord>())) ?? [] { context.delete(record) }
         try? context.save()
-        Task { await scanner.refreshSuggestions() }
+        Task {
+            await ArtworkCatalog.shared.clear() // 다녀온 미술관이 드러나는 임시 파일
+            await scanner.refreshSuggestions()
+        }
     }
 }

@@ -55,7 +55,7 @@ struct ArtworkEditView: View {
 
     private func save() {
         func lines(_ value: String) -> [String] { value.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
-        if text.about != artwork.about || lines(text.features) != artwork.features || lines(text.lookFor) != artwork.lookFor { artwork.isAIWritten = false }
+        if text.about != artwork.about { artwork.isAIWritten = false }
         if text.background != artwork.background { artwork.backgroundSource = "" }
         artwork.title = text.title
         artwork.artist = text.artist

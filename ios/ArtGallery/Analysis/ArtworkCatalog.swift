@@ -1,5 +1,5 @@
 // 어떤 작품인지 찾기: 미술관 소장품과 널리 알려진 그림의 작은 이미지를 내려받아 두고, 내 사진과 아이폰 안에서 비교합니다.
-// 내 사진은 밖으로 나가지 않습니다. 밖으로 보내는 것은 미술관의 대략적인 위치와 작품 번호·제목뿐입니다.
+// 내 사진은 밖으로 나가지 않습니다. 밖으로 보내는 것은 앱에 든 미술관의 위치와 작품 번호·제목뿐입니다.
 import CryptoKit
 import Foundation
 import GalleryCore
@@ -28,6 +28,7 @@ actor ArtworkCatalog {
     private let famous: [CatalogEntry]
     private var vectors: [String: ArtworkMatcher.Vector]?
     private var details: [String: CatalogWork] = [:]
+    private var clearCount = 0
 
     init(folder: URL = URL.cachesDirectory.appending(path: "ArtworkCatalog"), famous: [CatalogEntry]? = nil, fetch: @escaping Fetch = ArtworkCatalog.download) {
         self.folder = folder
@@ -42,7 +43,7 @@ actor ArtworkCatalog {
         var request = URLRequest(url: url, timeoutInterval: 40)
         request.setValue("ArtGallery-iOS/1.0", forHTTPHeaderField: "User-Agent")
         for attempt in 0..<3 {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.withoutTrace.data(for: request)
             guard let response = response as? HTTPURLResponse else { break }
             if response.statusCode == 200 { return data }
             // 요청이 많다고 하면 알려 준 만큼(길어도 15초) 쉬었다가 다시 받습니다.
@@ -53,12 +54,25 @@ actor ArtworkCatalog {
         throw URLError(.badServerResponse)
     }
 
+    /// 받아 둔 목록과 그림 특징을 모두 지웁니다. 받는 중이던 것도 저장하지 않습니다.
+    func clear() {
+        clearCount += 1
+        vectors = nil
+        details = [:]
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// 소장품을 물어봐도 되는 곳. 앱에 든 공개 미술관만이며, 직접 등록한 장소(작업실 등)는 해당하지 않습니다.
+    static func publicMuseum(near point: Coordinate?) -> Museum? { point.flatMap { nearestMuseum(to: $0, in: MuseumDirectory.all) } }
+
     // MARK: 비교할 그림 준비
 
     /// 미술관 소장품 목록과 작은 그림을 준비합니다. 한 번 받은 것은 다시 받지 않습니다.
     func prepare(near point: Coordinate?, progress: @MainActor @Sendable (Int, Int) -> Void = { _, _ in }) async {
         guard Self.isOn else { return }
-        var wanted = await collection(near: point)
+        let started = clearCount
+        var wanted = await collection(near: Self.publicMuseum(near: point)?.coordinate)
+        guard started == clearCount else { return }
         // 소장품 자료가 적은 곳(기획전 위주의 전시장 등)은 널리 알려진 그림과도 비교합니다.
         if wanted.count < 100 { wanted += famous }
         load()
@@ -77,13 +91,14 @@ actor ArtworkCatalog {
             for _ in 0..<4 { add() }
             for await (id, vector) in group {
                 done += 1
-                if let vector { vectors?[id] = vector; failures = 0 } else { failures += 1 }
+                if started != clearCount { isStopped = true }
+                if let vector, !isStopped { vectors?[id] = vector; failures = 0 } else { failures += 1 }
                 await progress(done, missing.count)
                 if Task.isCancelled { isStopped = true }
                 add()
             }
         }
-        save()
+        if started == clearCount { save() }
     }
 
     private static func vector(of entry: CatalogEntry, fetch: Fetch) async -> ArtworkMatcher.Vector? {
@@ -96,7 +111,8 @@ actor ArtworkCatalog {
         guard let point, let url = Wikidata.collectionURL(near: point, limit: 500) else { return [] }
         let file = folder.appending(path: String(format: "museum_%.3f_%.3f.json", locale: Locale(identifier: "en_US_POSIX"), point.latitude, point.longitude))
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([CatalogEntry].self, from: data) { return saved }
-        guard let data = try? await fetch(url), let entries = try? Wikidata.decodeCollection(data) else { return [] }
+        let started = clearCount
+        guard let data = try? await fetch(url), started == clearCount, let entries = try? Wikidata.decodeCollection(data) else { return [] }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? JSONEncoder().encode(entries).write(to: file)
         return entries
