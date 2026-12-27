@@ -6,7 +6,7 @@ import SwiftData
 
 /// 미술관·갤러리·전시장
 @Model
-final class Place {
+final class Place: PersistentModel {
     var uuid: UUID = UUID()
     var name: String = ""
     var country: String = ""
@@ -39,7 +39,7 @@ final class Place {
 
 /// 기간이 정해진 전시회. 날짜는 UTC 자정으로 저장합니다.
 @Model
-final class Exhibition {
+final class Exhibition: PersistentModel {
     var uuid: UUID = UUID()
     var title: String = ""
     var startDate: Date?
@@ -58,7 +58,7 @@ final class Exhibition {
 }
 
 @Model
-final class Artwork {
+final class Artwork: PersistentModel {
     var uuid: UUID = UUID()
     var takenAt: Date?
     var title: String = ""
@@ -108,7 +108,7 @@ final class Artwork {
 
 /// 사진 한 장에 대한 기록. 원본은 사진 보관함에 그대로 두고, 여기에는 찾아갈 주소와 작은 미리보기만 둡니다.
 @Model
-final class ArtPhoto {
+final class ArtPhoto: PersistentModel {
     var uuid: UUID = UUID()
     var kindRaw: String = PhotoKind.art.rawValue
     var takenAt: Date?
@@ -140,7 +140,7 @@ final class ArtPhoto {
 /// 사진 보관함을 이미 분석했다는 기록. 같은 사진을 다시 분석하지 않는 데 씁니다.
 /// 기기마다 다른 정보라 나중에 동기화를 켜도 이것은 동기화하지 않습니다.
 @Model
-final class ScanRecord {
+final class ScanRecord: PersistentModel {
     var assetID: String = ""
     var modifiedAt: Date?
     var version: Int = 0
