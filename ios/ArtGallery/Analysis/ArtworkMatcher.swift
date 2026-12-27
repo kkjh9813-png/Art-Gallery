@@ -23,6 +23,12 @@ enum ArtworkMatcher {
         ([image] + crops(of: image)).compactMap { try? describe($0) }
     }
 
+    /// 그림을 겹치는 아홉 조각(가로세로 절반 크기)으로 나눕니다. 그림의 일부만 찍은 사진과 비교하는 데 씁니다.
+    static func tiles(of image: CGImage) -> [CGImage] {
+        let width = image.width / 2, height = image.height / 2
+        return (0..<9).compactMap { image.cropping(to: CGRect(x: ($0 % 3) * width / 2, y: ($0 / 3) * height / 2, width: width, height: height)) }
+    }
+
     static func distance(_ a: Vector, _ b: Vector) -> Float {
         guard a.count == b.count else { return .greatestFiniteMagnitude }
         var sum: Float = 0

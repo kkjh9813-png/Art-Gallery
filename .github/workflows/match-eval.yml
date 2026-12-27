@@ -2,6 +2,12 @@
 name: 작품 찾기 정확도
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: "전체 그림 사진, 일부만 찍은 사진 가운데 무엇으로 시험할지"
+        default: 모두
+        type: choice
+        options: [모두, 전체, 일부]
 concurrency:
   group: match-eval-${{ github.ref }}
   cancel-in-progress: true
@@ -12,6 +18,10 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: macos-26-intel
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(inputs.test == '전체' && '["evaluate"]' || inputs.test == '일부' && '["evaluate_part"]' || '["evaluate", "evaluate_part"]') }}
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artindex/evaluate.swift -o evaluate && ./evaluate tools/artindex/met.json
+      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artindex/${{ matrix.test }}.swift -o evaluate && ./evaluate tools/artindex/met.json
