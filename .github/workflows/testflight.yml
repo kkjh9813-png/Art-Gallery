@@ -1,14 +1,19 @@
 # TestFlight에 올리기. 준비 방법은 ios/INSTALL.md의 "방법 1"에 있습니다.
-# .github/testflight-run.txt 파일을 고쳐 올리면 시작합니다.
+# 직접 "Run workflow"를 눌렀을 때만 돕니다.
 name: TestFlight
 
 on:
   workflow_dispatch:
-  push:
-    paths: [".github/testflight-run.txt"]
+    inputs:
+      runner:
+        description: "맥 종류 (배정이 밀리면 다른 것으로)"
+        default: macos-26-intel
+        type: choice
+        options: [macos-26-intel, macos-26, macos-15, macos-15-intel]
 
 concurrency:
   group: testflight
+  cancel-in-progress: false # 올리는 도중에 끊지 않습니다.
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ permissions:
 jobs:
   # 준비가 덜 됐을 때 비싼 맥을 켜지 않도록 먼저 확인합니다.
   check:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     env:
@@ -36,13 +42,16 @@ jobs:
 
   upload:
     needs: check
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 20
     defaults:
       run:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
+      - name: Xcode 고르기 (26 이상)
+        working-directory: .
+        run: bash .github/pick-xcode.sh
       - name: 앱 만들기
         env:
           BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}

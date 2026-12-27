@@ -1,14 +1,17 @@
-# 작품 찾기 정확도 시험. 비교 방법을 바꿨을 때만 돕니다(맥 사용료가 들기 때문).
+# 작품 찾기 정확도 시험. 비교 방법을 바꿨을 때 직접 눌러 돌립니다.
 name: 작품 찾기 정확도
 on:
-  push:
-    paths: ["tools/artindex/evaluate.swift", "ios/ArtGallery/Analysis/ArtworkMatcher.swift"]
+  workflow_dispatch:
+concurrency:
+  group: match-eval-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   evaluate:
-    runs-on: xcode-27
-    timeout-minutes: 12
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artindex/evaluate.swift -o evaluate && ./evaluate tools/artindex/met.json

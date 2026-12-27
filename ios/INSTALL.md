@@ -33,7 +33,7 @@
    | Variables | `APPLE_TEAM_ID` | 팀 ID 10자리 |
    | Variables | `APP_BUNDLE_ID` | 3번에서 정한 Bundle ID |
 
-7. **올리기:** Claude에게 "TestFlight에 올려 줘"라고 하거나, GitHub에서 작업 브랜치에 `.github/testflight-run.txt` 파일을 만들고 아무 글이나 적어 저장합니다. 다음에 다시 올릴 때는 그 글을 바꾸면 됩니다.
+7. **올리기:** Claude에게 "TestFlight에 올려 줘"라고 하거나, GitHub 저장소 → **Actions** → **TestFlight** → **Run workflow**를 누릅니다.
 8. **설치:** App Store Connect의 TestFlight에서 **내부 테스트** 그룹을 만들고 자신을 넣습니다. 아이폰에 [TestFlight](https://apps.apple.com/app/testflight/id899247664) 앱을 설치하고 같은 Apple 계정으로 열면 설치할 수 있습니다.
 
 Admin 키는 권한이 큽니다. 쓰지 않게 되면 5번 화면에서 폐기하세요.
@@ -44,7 +44,8 @@ Admin 키는 권한이 큽니다. 쓰지 않게 되면 5번 화면에서 폐기�
 
 Photo Guide와 같은 방법입니다. **Apple 공식 도구가 아니고 Apple 계정으로 로그인해야 합니다.**
 
-1. **앱 파일 받기 (PC에서):** GitHub 저장소 → **Actions** → **iOS** → 초록색 체크가 있는 맨 위 실행 → 아래쪽 Artifacts의 **ArtGallery-ipa**. 받은 zip을 풀면 `ArtGallery.ipa`가 나옵니다.
+1. **앱 파일 만들기:** GitHub 저장소 → **Actions** → **iOS** → **Run workflow**를 누르고, 할 일에서 "설치 파일만"을 고릅니다. 코드를 고쳐도 저절로 만들어지지는 않습니다. 맥 배정이 10분 넘게 안 되면 맥 종류를 바꿔 다시 누릅니다.
+   **받기 (PC에서):** 초록색 체크가 뜬 실행 → 아래쪽 Artifacts의 **ArtGallery-ipa**. 파일은 **1일 뒤 지워지니** 바로 받아 PC에 보관하세요. 받은 zip을 풀면 `ArtGallery.ipa`가 나옵니다.
 2. **연결:** 아이폰을 케이블로 PC에 연결하고 잠금을 풉니다. "이 컴퓨터를 신뢰하겠습니까?"가 나오면 **신뢰**를 누릅니다.
 3. **설치:** [Sideloadly](https://sideloadly.io)를 열고 `ArtGallery.ipa`를 끌어다 놓습니다. Photo Guide를 설치한 **같은 Apple 계정**을 넣고 **Start**를 누릅니다. **Done**이 나올 때까지 케이블을 빼지 않습니다.
 4. **앱이 안 열리면:** 설정 → 일반 → VPN 및 기기 관리에서 내 계정을 **신뢰**하고, 설정 → 개인정보 보호 및 보안 → **개발자 모드**가 켜져 있는지 봅니다.

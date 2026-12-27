@@ -37,4 +37,4 @@
 
 `GalleryCore`는 Apple 전용 기능을 쓰지 않는 규칙 모음이라 화면과 따로 시험할 수 있습니다: `cd ios/GalleryCore && swift test`
 
-앱 시험은 Xcode에서 ⌘U입니다. GitHub에 올리면 `.github/workflows/ios.yml`이 빌드, 시험, 화면 캡처를 대신 합니다.
+앱 시험은 Xcode에서 ⌘U입니다. GitHub에서는 Actions → iOS → **Run workflow**를 눌렀을 때만 `.github/workflows/ios.yml`이 빌드, 시험, 화면 캡처를 합니다. 표준 무료 맥만 쓰고, 저장소가 비공개면 돌지 않습니다.

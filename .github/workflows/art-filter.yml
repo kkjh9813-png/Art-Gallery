@@ -1,12 +1,15 @@
-# 전시물 사진 구분 시험. 구분 방법을 바꿨을 때만 돕니다.
+# 전시물 사진 구분 시험. 구분 방법을 바꿨을 때 직접 눌러 돌립니다.
 name: 전시물 구분
 on:
-  push:
-    paths: ["tools/artfilter/measure.swift", "tools/artfilter/*.json"]
+  workflow_dispatch:
+concurrency:
+  group: art-filter-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   measure:
+    if: ${{ !github.event.repository.private }}
     strategy:
       fail-fast: false
       matrix:
