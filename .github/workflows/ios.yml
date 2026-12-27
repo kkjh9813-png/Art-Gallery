@@ -37,6 +37,13 @@ jobs:
           # 시험용 사진을 넣고 읽을 수 있게 가상 아이폰에서만 권한을 줍니다.
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/ArtGallery.app
           xcrun simctl privacy "$DEVICE" grant photos com.example.artgallery
+          TCC="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE/data/Library/TCC/TCC.db"
+          sqlite3 "$TCC" "SELECT service, client, auth_value, auth_version FROM access WHERE client LIKE '%artgallery%'"
+          xcrun simctl shutdown "$DEVICE"
+          sqlite3 "$TCC" "DELETE FROM access WHERE client = 'com.example.artgallery';
+            INSERT INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
+            VALUES ('kTCCServicePhotos', 'com.example.artgallery', 0, 2, 2, 2, 0);"
+          xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE" > /dev/null
           xcodebuild test-without-building "${FLAGS[@]}" 2>&1 | tee -a build.log | grep -E "$SHOW"
       - name: 실패 원인
         if: failure()
@@ -46,11 +53,15 @@ jobs:
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
-          xcrun simctl privacy "$DEVICE" grant photos com.example.artgallery
-          for tab in detail library visits discover map settings; do
+          for tab in detail discover; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
             sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$tab.png" --out "shots/$tab.jpg" > /dev/null
             echo "SHOT $tab $(base64 -i shots/$tab.jpg)"
           done
+      - name: 앱스토어용 빌드
+        run: |
+          set -o pipefail
+          xcodebuild build -project ArtGallery.xcodeproj -scheme ArtGallery -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath release CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E '^/.*(error|warning):|\*\* '

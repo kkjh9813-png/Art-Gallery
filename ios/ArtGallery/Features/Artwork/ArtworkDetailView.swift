@@ -102,7 +102,7 @@ struct ArtworkDetailView: View {
                 row("사조", artwork.period)
                 row("찍은 때", DateText.dayTime(artwork.takenAt, timeZoneID: artwork.place?.timeZoneID))
                 if let show = artwork.exhibition {
-                    GridRow { Text("전시회").foregroundStyle(.secondary); NavigationLink(value: Route.exhibition(show)) { Text([show.title, show.period].filter { !$0.isEmpty }.joined(separator: "\n")) } }
+                    GridRow { Text("전시회").foregroundStyle(.secondary); NavigationLink(value: Route.exhibition(show)) { Text([show.title, show.period].filter { !$0.isEmpty }.joined(separator: "\n")).multilineTextAlignment(.leading) } }
                 }
                 GridRow {
                     Text("장소").foregroundStyle(.secondary)
