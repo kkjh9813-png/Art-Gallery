@@ -63,8 +63,17 @@ jobs:
           name: screenshots
           path: ios/shots
           retention-days: 7
-      - name: 앱스토어용 빌드
+      - name: 아이폰용 앱 파일(IPA) 만들기
         run: |
-          set -o pipefail
-          xcodebuild build -project ArtGallery.xcodeproj -scheme ArtGallery -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath release CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E '^/.*(error|warning):|\*\* '
+          bash archive.sh
+          APP=release.xcarchive/Products/Applications/ArtGallery.app
+          mkdir Payload && cp -R "$APP" Payload/ && zip -qry ArtGallery.ipa Payload
+          file "$APP/ArtGallery"
+          plutil -p "$APP/Info.plist" | grep -E 'MinimumOS|CFBundleIdentifier|ShortVersion|CFBundleIconName|UsageDescription|DeviceFamily|DTPlatformVersion' -A1
+          ls -la "$APP" ArtGallery.ipa
+          ! grep -aq "시험용 작품" "$APP/ArtGallery" # 개발용 가짜 자료가 들어가지 않았는지 확인
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArtGallery-ipa
+          path: ios/ArtGallery.ipa
+          retention-days: 30

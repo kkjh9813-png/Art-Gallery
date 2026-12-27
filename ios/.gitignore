@@ -2,3 +2,10 @@
 .swiftpm/
 xcuserdata/
 DerivedData/
+release.xcarchive/
+Payload/
+*.ipa
+build.log
+export.plist
+signed/
+*.p8

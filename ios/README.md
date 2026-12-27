@@ -4,13 +4,8 @@
 
 ## 내 아이폰에 설치하기
 
-Xcode 26 이상이 설치된 맥이 필요합니다.
-
-1. `ios/ArtGallery.xcodeproj`를 엽니다.
-2. 왼쪽 맨 위 **ArtGallery** → **Signing & Capabilities**에서 Team에 내 Apple 계정을 고르고, Bundle Identifier `com.example.artgallery`를 나만의 이름으로 바꿉니다. (예: `com.내이름.artgallery`)
-3. 아이폰을 연결하고 실행(▶)을 누릅니다.
-
-무료 Apple 계정으로도 내 아이폰에 설치할 수 있지만, 주기적으로 다시 설치해야 합니다.
+- **맥이 없으면** [`INSTALL.md`](INSTALL.md)를 따라 하세요.
+- 맥이 있으면 Xcode 26 이상에서 `ios/ArtGallery.xcodeproj`를 열고, **Signing & Capabilities**에서 Team을 고르고 Bundle Identifier를 나만의 이름으로 바꾼 뒤, 아이폰을 연결해 실행(▶)합니다.
 
 ## 어디를 고치면 되나요?
 

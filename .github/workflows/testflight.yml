@@ -1,0 +1,70 @@
+# TestFlight에 올리기. 준비 방법은 ios/INSTALL.md의 "방법 1"에 있습니다.
+# .github/testflight-run.txt 파일을 고쳐 올리면 시작합니다.
+name: TestFlight
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/testflight-run.txt"]
+
+concurrency:
+  group: testflight
+
+permissions:
+  contents: read
+
+jobs:
+  # 준비가 덜 됐을 때 비싼 맥을 켜지 않도록 먼저 확인합니다.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+      KEY: ${{ secrets.APPSTORE_KEY }}
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
+    steps:
+      - run: |
+          missing=0
+          [ -n "$KEY_ID" ] || { echo "::error::Secret APPSTORE_KEY_ID가 없습니다."; missing=1; }
+          [ -n "$ISSUER_ID" ] || { echo "::error::Secret APPSTORE_ISSUER_ID가 없습니다."; missing=1; }
+          [[ "$KEY" == *"BEGIN PRIVATE KEY"*"END PRIVATE KEY"* ]] || { echo "::error::Secret APPSTORE_KEY가 없거나 파일 내용 전체가 아닙니다."; missing=1; }
+          [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::Variable APPLE_TEAM_ID는 영문·숫자 10자리여야 합니다."; missing=1; }
+          [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ && "$BUNDLE_ID" != com.example.* ]] || { echo "::error::Variable APP_BUNDLE_ID를 확인해 주세요."; missing=1; }
+          exit $missing
+
+  upload:
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: 앱 만들기
+        env:
+          BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
+        run: bash archive.sh "$BUNDLE_ID" "$GITHUB_RUN_NUMBER"
+      - name: 서명해서 올리기
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY: ${{ secrets.APPSTORE_KEY }}
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          umask 077
+          KEYS="$HOME/.appstoreconnect/private_keys"
+          trap 'rm -rf "$KEYS"' EXIT
+          mkdir -p "$KEYS" && printf '%s\n' "$KEY" > "$KEYS/AuthKey_$KEY_ID.p8"
+          plutil -create xml1 export.plist
+          plutil -insert method -string app-store-connect export.plist
+          plutil -insert destination -string export export.plist
+          plutil -insert signingStyle -string automatic export.plist
+          plutil -insert teamID -string "$TEAM_ID" export.plist
+          xcodebuild -exportArchive -archivePath release.xcarchive -exportOptionsPlist export.plist -exportPath signed \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEYS/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+          xcrun altool --upload-app -t ios -f signed/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
