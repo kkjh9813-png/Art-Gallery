@@ -91,8 +91,9 @@ actor ScanWorker {
         var stamps: [AssetStamp] = []
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)] // 최근 사진부터
-        options.predicate = NSPredicate(format: "(mediaSubtypes & %d) == 0", PHAssetMediaSubtype.photoScreenshot.rawValue)
         PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
+            // 스크린샷은 뺍니다. 검색 조건(predicate)으로 거르면 일반 사진까지 빠져서 여기서 직접 거릅니다.
+            if asset.mediaSubtypes.contains(.photoScreenshot) { return }
             assets[asset.localIdentifier] = asset
             stamps.append(AssetStamp(id: asset.localIdentifier, modifiedAt: asset.modificationDate))
         }
