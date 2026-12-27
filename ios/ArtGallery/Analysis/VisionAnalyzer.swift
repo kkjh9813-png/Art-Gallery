@@ -19,15 +19,20 @@ enum VisionAnalyzer {
         return (.art, model.isExhibit(vector, isInMuseum: isInMuseum))
     }
 
-    /// 명판의 글을 읽습니다. 사용자가 저장하기로 한 사진에만 씁니다.
-    static func readText(in image: CGImage) throws -> String {
+    /// 명판의 글을 읽습니다. 사용자가 고른 사진에만 씁니다.
+    static func readText(in image: CGImage) throws -> String { try readLines(in: image).map(\.text).joined(separator: "\n") }
+
+    /// 글자의 크기와 위치까지 읽습니다. 포스터에서 큰 글자를 찾는 데 씁니다.
+    static func readLines(in image: CGImage) throws -> [TextLine] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         request.recognitionLanguages = ["ko-KR", "en-US", "fr-FR", "de-DE", "it-IT", "es-ES", "ja-JP"]
         request.automaticallyDetectsLanguage = true
         try VNImageRequestHandler(cgImage: image).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return (request.results ?? []).compactMap { line in
+            line.topCandidates(1).first.map { TextLine($0.string, height: line.boundingBox.height, top: 1 - line.boundingBox.maxY) }
+        }
     }
 
     /// 두 사진이 얼마나 다른지(0이면 같은 장면)

@@ -51,6 +51,7 @@ enum DraftGroups {
         var location = groups[g].location
         location.show = .none
         location.title = ""
+        location.hasPeriod = false
         groups.insert(DraftGroup(location: location, drafts: Array(groups[g].drafts[p...])), at: g + 1)
         groups[g].drafts.removeSubrange(p...)
     }

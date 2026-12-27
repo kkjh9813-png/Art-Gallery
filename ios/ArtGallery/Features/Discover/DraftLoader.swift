@@ -47,6 +47,10 @@ final class DraftLoader {
             report("이날 열린 전시회를 찾고 있어요", g, made.count)
             if let result = try? await finder.find(at: museum, on: date) { made[g].location.apply(result) }
         }
+        for g in made.indices where made[g].location.show == .none && made[g].location.museum != nil {
+            report("포스터와 입장권을 살펴보고 있어요", g, made.count)
+            made[g].location.posters = await PosterReader.read(PosterReader.worthReading(made[g].drafts).map(\.preview), on: made[g].drafts.compactMap(\.takenAt).first, at: made[g].location.museum)
+        }
         if ArtworkCatalog.isOn {
             for g in made.indices {
                 let name = ArtworkCatalog.publicMuseum(near: made[g].location.museum?.coordinate)?.name ?? "이름난"

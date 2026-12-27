@@ -9,6 +9,8 @@ struct LocationChoice {
     var show: Show = .none
     /// 찍은 날 열리던 전시회로 찾은 것
     var found: [FoundExhibition] = []
+    /// 포스터·입장권에서 읽은 후보
+    var posters: [PosterReading] = []
     var title = ""
     var hasPeriod = false
     var start = Date()
@@ -50,6 +52,16 @@ struct LocationChoice {
         let new = Exhibition(title: title, startDate: start, endDate: end, place: place)
         context.insert(new)
         return new
+    }
+
+    /// 읽은 이름을 "새 전시회" 칸에 채웁니다. 잘못 읽은 글자를 고칠 수 있게 바로 저장하지 않습니다.
+    mutating func use(_ poster: PosterReading) {
+        show = .new
+        title = poster.title
+        hasPeriod = poster.start != nil && poster.end != nil
+        let utc = TimeZone(identifier: "UTC")!
+        if let day = poster.start { start = calendarDay(day, from: utc, to: .current) }
+        if let day = poster.end { end = calendarDay(day, from: utc, to: .current) }
     }
 
     /// 찍은 날 열리던 전시회를 찾아 목록에 넣습니다. 하나뿐이면 골라 둡니다.
@@ -105,6 +117,7 @@ struct LocationSection: View {
                     }
                     .disabled(isSearching)
                 }
+                PosterRows(choice: $choice, date: date)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
@@ -113,6 +126,7 @@ struct LocationSection: View {
                 choice.museum = museum
                 choice.show = .none
                 choice.found = []
+                choice.posters = []
                 message = nil
             }
         }

@@ -262,6 +262,38 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try CultureInfo.decode(Data("<html><body>점검 중</body></html>".utf8)))
     }
 
+    func testPosterText() {
+        let leeum = MuseumDirectory.all.first { $0.name == "리움미술관" }!
+        let day = ISO8601DateFormatter().date(from: "2025-06-15T03:00:00Z")!
+        func read(_ lines: (String, Double)...) -> [PosterReading] {
+            var top = 0.05
+            return PosterText.read(lines.map { line in defer { top += line.1 * 1.3 }; return TextLine(line.0, height: line.1, top: top) }, on: day, at: leeum)
+        }
+        let poster = read(("리움미술관", 0.05), ("빛을 그린", 0.12), ("사람들", 0.11), ("2025. 6. 1.(일) ~ 9. 30.(화)", 0.03), ("관람시간 10:00-18:00", 0.02), ("주최 어느 문화재단", 0.02))
+        XCTAssertEqual(poster.first?.title, "빛을 그린 사람들")
+        XCTAssertEqual(poster.first?.period, "2025.06.01 – 2025.09.30")
+        let ticket = read(("입장권", 0.08), ("성인 18,000원", 0.07), ("푸른 밤의 기록", 0.05), ("2025.06.15", 0.03))
+        XCTAssertEqual(ticket.map(\.title), ["푸른 밤의 기록"])
+        XCTAssertNil(ticket.first?.start)
+        XCTAssertEqual(read(("이번 전시 《먼 곳의 정원》은 작가의 초기 작업을 소개한다.", 0.03)).first?.title, "먼 곳의 정원")
+        XCTAssertEqual(read(("전시명: 고요한 방 기간: 2025.5.1~2025.7.1", 0.03)).first?.title, "고요한 방")
+
+        // 전시 안내가 아닌 것
+        XCTAssertTrue(read(("Claude Monet (1840-1926)", 0.09), ("Water Lilies", 0.09), ("1916", 0.09), ("Oil on canvas", 0.09)).isEmpty)
+        XCTAssertTrue(read(("김환기", 0.05), ("《산월》", 0.05), ("1958, 캔버스에 유채", 0.04)).isEmpty)
+        XCTAssertTrue(read(("다음 전시", 0.1), ("겨울 이야기", 0.1), ("2025.12.1 – 2026.2.28", 0.04)).isEmpty, "찍은 날에 열리지 않은 전시")
+
+        func period(_ text: String) -> String { PosterText.periods(in: text).first.map { DateText.period($0.start, $0.end) } ?? "" }
+        XCTAssertEqual(period("2024년 12월 20일(금) – 3월 2일(일)"), "2024.12.20 – 2025.03.02")
+        XCTAssertEqual(period("June 1 – September 30, 2025"), "2025.06.01 – 2025.09.30")
+        XCTAssertEqual(period("12 Dec 2024 to 2 March 2025"), "2024.12.12 – 2025.03.02")
+        XCTAssertEqual(period("25.06.01-25.09.30"), "2025.06.01 – 2025.09.30")
+        XCTAssertEqual(period("10.01 - 12.31, 2025"), "2025.10.01 – 2025.12.31")
+        XCTAssertEqual(period("10.30 - 18.30"), "")
+        XCTAssertEqual(period("1888-1889"), "")
+        XCTAssertEqual(PosterText.merge([[.init(title: "가 나")], [.init(title: "가나", start: day, end: day)], [.init(title: "다")]]).map(\.title), ["가나", "다"])
+    }
+
     func testForeignExhibitions() throws {
         let orsay = MuseumDirectory.all.first { $0.name == "오르세 미술관" }!
         XCTAssertNil(Wikidata.exhibitionsURL(near: orsay.coordinate!, day: "2025\" } DROP"))

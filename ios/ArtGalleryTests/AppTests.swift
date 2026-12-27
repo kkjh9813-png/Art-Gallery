@@ -239,6 +239,29 @@ final class AppTests: XCTestCase {
         XCTAssertFalse(finder.canSearch(home), "직접 등록한 장소는 밖으로 보내지 않는다")
     }
 
+    func testPosterPhotoFillsExhibition() async throws {
+        let leeum = try XCTUnwrap(MuseumDirectory.all.first { $0.name == "리움미술관" })
+        let day = try XCTUnwrap(ISO8601DateFormatter().date(from: "2025-06-15T03:00:00Z"))
+        let poster = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1200)).jpegData(withCompressionQuality: 0.9) { area in
+            UIColor.white.setFill()
+            area.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+            for (text, size, y) in [("빛을 그린 사람들", 96.0, 200.0), ("2025.6.1 - 2025.9.30", 48, 520), ("리움미술관", 44, 640)] {
+                (text as NSString).draw(at: CGPoint(x: 60, y: y), withAttributes: [.font: UIFont.boldSystemFont(ofSize: size), .foregroundColor: UIColor.black])
+            }
+        }
+        let found = await PosterReader.read([plainImage(), labelImage(), poster], on: day, at: leeum)
+        XCTAssertEqual(found.first?.title.filter { !$0.isWhitespace }, "빛을그린사람들", "\(found)")
+        XCTAssertEqual(found.first?.period, "2025.06.01 – 2025.09.30")
+
+        var choice = LocationChoice(museum: leeum)
+        choice.use(try XCTUnwrap(found.first))
+        XCTAssertTrue(choice.isValid)
+        XCTAssertEqual(choice.resolve(in: context).exhibition?.period, "2025.06.01 – 2025.09.30", "시간대가 달라도 날짜가 밀리지 않는다")
+
+        let many = (0..<30).map { draft(plainImage(), $0 == 10 ? .label : .art, id: "\($0)") }
+        XCTAssertEqual(PosterReader.worthReading(many).compactMap(\.assetID), ["0", "1", "28", "29", "10"])
+    }
+
     private actor Asked {
         var urls: [URL] = []
         func add(_ url: URL) { urls.append(url) }
