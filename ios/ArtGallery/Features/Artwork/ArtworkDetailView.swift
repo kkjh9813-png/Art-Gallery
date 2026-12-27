@@ -22,6 +22,7 @@ struct ArtworkDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 photos
+                WholePictureView(artwork: artwork)
                 facts
                 stories
                 section("내 메모") {
@@ -140,7 +141,7 @@ struct ArtworkDetailView: View {
                 Text(guesses.isEmpty ? "비슷한 작품을 찾지 못했어요. 명판을 찍어 추가하거나 제목을 직접 적어 주세요." : "혹시 이 작품인가요?").font(.subheadline).foregroundStyle(.secondary)
                 ForEach(guesses) { work in
                     Button { writer.choose(work, for: artwork) } label: {
-                        VStack(alignment: .leading) { Text(work.title).bold(); if !work.caption.isEmpty { Text(work.caption).font(.caption) } }
+                        VStack(alignment: .leading) { Text(work.title).bold(); if !work.caption.isEmpty { Text(work.caption).font(.caption) }; if work.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption) } }
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.bordered)

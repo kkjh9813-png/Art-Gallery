@@ -33,12 +33,13 @@ struct DraftRow<Move: View>: View {
             Text("작품 제목은 명판에서 읽어요").font(.caption).foregroundStyle(.secondary)
         } else {
             Menu {
-                ForEach(draft.candidates) { work in Button { draft.chosen = work } label: { Text(work.title); Text(work.caption) } }
+                ForEach(draft.candidates) { work in Button { draft.chosen = work } label: { Text(work.title); Text(work.isPart ? "그림의 일부 · " + work.caption : work.caption) } }
                 Button("여기에 없어요") { draft.chosen = nil }
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(draft.chosen?.title ?? "비슷한 작품 \(draft.candidates.count)개 보기").font(.subheadline.bold())
                     if let chosen = draft.chosen, !chosen.caption.isEmpty { Text(chosen.caption).font(.caption) }
+                    if draft.chosen?.isPart == true { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption).foregroundStyle(.secondary) }
                 }
                 .multilineTextAlignment(.leading).lineLimit(2)
             }

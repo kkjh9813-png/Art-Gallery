@@ -83,6 +83,8 @@ final class Artwork {
     var autoLookFor: [String] = []
     var autoParts: [String] = []
     var catalogID: String = ""         // 도감에서 찾은 작품이면 위키데이터 번호
+    var isPart: Bool = false           // 그림의 일부만 찍은 사진으로 찾았는지
+    @Attribute(.externalStorage) var wholePicture: Data?   // 그때 보여 줄 전체 그림(위키미디어 공용의 작은 그림)
     var place: Place?
     var exhibition: Exhibition?
     @Relationship(deleteRule: .cascade, inverse: \ArtPhoto.artwork) var photos: [ArtPhoto]? = []
@@ -124,7 +126,9 @@ final class Artwork {
             autoAbout = about
             isAIWritten = !about.isEmpty
         }
+        if catalogID != work.id { wholePicture = nil }
         catalogID = work.id
+        isPart = work.isPart
     }
 }
 

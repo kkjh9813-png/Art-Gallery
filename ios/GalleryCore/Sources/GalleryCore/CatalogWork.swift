@@ -12,6 +12,7 @@ public struct CatalogWork: Codable, Hashable, Sendable, Identifiable {
     public var collection: String
     public var language: String     // 설명의 언어(ko, en). 없으면 빈칸
     public var article: String      // 위키백과 문서 제목
+    public var isPart = false       // 내 사진이 이 그림의 일부만 찍은 것으로 보이는지
 
     public init(id: String, title: String, originalTitle: String = "", artist: String = "", year: String = "", medium: String = "", movement: String = "",
                 collection: String = "", language: String = "", article: String = "") {

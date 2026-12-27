@@ -29,6 +29,23 @@ enum ArtworkMatcher {
         return (0..<9).compactMap { image.cropping(to: CGRect(x: ($0 % 3) * width / 2, y: ($0 / 3) * height / 2, width: width, height: height)) }
     }
 
+    /// 도감 그림 한 장: 전체의 특징 하나와 조각들의 특징
+    struct Work: Sendable {
+        var whole: Vector
+        var parts: [Vector] = []
+    }
+
+    static func work(of image: CGImage, describe: Describe) throws -> Work? {
+        guard let whole = try describe(image) else { return nil }
+        return Work(whole: whole, parts: tiles(of: image).compactMap { try? describe($0) })
+    }
+
+    /// 사진과 작품이 얼마나 다른지. 조각과 더 닮았으면 그림의 일부를 찍은 사진으로 봅니다.
+    static func compare(_ queries: [Vector], to work: Work) -> (distance: Float, isPart: Bool) {
+        let whole = distance(queries, to: work.whole), part = work.parts.map { distance(queries, to: $0) }.min() ?? .greatestFiniteMagnitude
+        return part < whole ? (part, true) : (whole, false)
+    }
+
     static func distance(_ a: Vector, _ b: Vector) -> Float {
         guard a.count == b.count else { return .greatestFiniteMagnitude }
         var sum: Float = 0

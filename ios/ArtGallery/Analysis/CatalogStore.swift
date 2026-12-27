@@ -22,18 +22,25 @@ struct CatalogStore: Sendable {
 
     // MARK: 그림 특징
 
-    private var vectorFile: URL { folder.appending(path: "vectors.plist") }
+    // 작품 번호 → [전체, 조각, 조각 …]. 숫자 하나를 1바이트로 줄여 둡니다(비교 결과는 거의 같습니다).
+    private var workFile: URL { folder.appending(path: "works.plist") }
+    private static let scale: Float = 400
 
-    func vectors() -> [String: ArtworkMatcher.Vector] {
-        let saved = (try? Data(contentsOf: vectorFile)).flatMap { try? PropertyListDecoder().decode([String: Data].self, from: $0) } ?? [:]
-        return saved.mapValues { data in data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
+    func works() -> [String: ArtworkMatcher.Work] {
+        let saved = (try? Data(contentsOf: workFile)).flatMap { try? PropertyListDecoder().decode([String: [Data]].self, from: $0) } ?? [:]
+        return saved.compactMapValues { rows in
+            let vectors = rows.map { row in row.map { Float(Int8(bitPattern: $0)) / Self.scale } }
+            return vectors.first.map { ArtworkMatcher.Work(whole: $0, parts: Array(vectors.dropFirst())) }
+        }
     }
 
-    func save(_ vectors: [String: ArtworkMatcher.Vector]) {
+    func save(_ works: [String: ArtworkMatcher.Work]) {
         makeFolder()
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        try? encoder.encode(vectors.mapValues { vector in vector.withUnsafeBufferPointer { Data(buffer: $0) } }).write(to: vectorFile, options: .atomic)
+        func pack(_ vector: ArtworkMatcher.Vector) -> Data { Data(vector.map { UInt8(bitPattern: Int8(max(-127, min(127, ($0 * Self.scale).rounded())))) }) }
+        try? encoder.encode(works.mapValues { ([$0.whole] + $0.parts).map(pack) }).write(to: workFile, options: .atomic)
+        try? FileManager.default.removeItem(at: folder.appending(path: "vectors.plist")) // 조각이 없던 예전 자료
     }
 
     func size() -> Int64 {

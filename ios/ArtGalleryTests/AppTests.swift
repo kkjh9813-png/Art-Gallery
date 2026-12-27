@@ -193,6 +193,16 @@ final class AppTests: XCTestCase {
         }.jpegData(compressionQuality: 0.8)!
         let found = await catalog.identify(photo)
         XCTAssertEqual(found.candidates.first?.title, "동그라미")
+        XCTAssertEqual(found.candidates.first?.isPart, false)
+
+        // 그림의 가운데만 가까이서 찍은 사진
+        let whole = try XCTUnwrap(UIImage(data: images["A.jpg"]!)?.cgImage)
+        let middle = try XCTUnwrap(whole.cropping(to: CGRect(x: whole.width / 4, y: whole.height / 4, width: whole.width / 2, height: whole.height / 2)))
+        let closeUp = await catalog.identify(try XCTUnwrap(UIImage(cgImage: middle).jpegData(compressionQuality: 0.8)))
+        XCTAssertEqual(closeUp.candidates.first?.title, "동그라미")
+        XCTAssertEqual(closeUp.candidates.first?.isPart, true)
+        let picture = await catalog.wholePicture(of: "Q1", near: MuseumDirectory.all[0].coordinate)
+        XCTAssertEqual(picture, images["A.jpg"])
 
         // 다시 켜면 인터넷 없이도 비교할 수 있다
         let reopened = ArtworkCatalog(folder: folder, famous: [], fetch: { url in
@@ -201,6 +211,8 @@ final class AppTests: XCTestCase {
         }, describe: { Self.colors(of: $0) })
         let again = await reopened.identify(photo)
         XCTAssertEqual(again.candidates.first?.id, "Q1")
+        let size = await reopened.size()
+        XCTAssertGreaterThan(size, 0)
 
         await reopened.clear()
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "모두 지우면 다녀온 곳의 흔적이 남지 않는다")
@@ -331,6 +343,47 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(found.flatMap(\.photos).map(\.id), ["2"])
     }
 
+    /// 넘긴 방문은 새 사진이 더 발견되거나 앱을 다시 켜도 나오지 않는다
+    func testSkippedVisitDoesNotComeBack() async throws {
+        let point = try XCTUnwrap(MuseumDirectory.all[0].coordinate)
+        func add(_ id: String, _ minutes: Double) throws {
+            let record = ScanRecord(assetID: id)
+            record.takenAt = Date(timeIntervalSince1970: 1_754_742_720 + minutes * 60)
+            record.latitude = point.latitude
+            record.longitude = point.longitude
+            record.looksLikeArt = true
+            context.insert(record)
+            try context.save()
+        }
+        try add("a", 0)
+        try add("b", 5)
+        let scanner = LibraryScanner(container: container)
+        await scanner.refreshSuggestions()
+        await scanner.dismiss(try XCTUnwrap(scanner.suggestions.first))
+        XCTAssertTrue(scanner.suggestions.isEmpty)
+        try add("c", 9)
+        await scanner.refreshSuggestions()
+        XCTAssertTrue(scanner.suggestions.isEmpty)
+        let reopened = LibraryScanner(container: container)
+        await reopened.refreshSuggestions()
+        XCTAssertTrue(reopened.suggestions.isEmpty)
+        await reopened.restoreDismissed()
+        XCTAssertEqual(reopened.suggestions.first?.photos.count, 3, "설정에서 되돌리면 다시 나온다")
+    }
+
+    func testMapPinsAreSplitByPlaceAndExhibition() throws {
+        let places = [Place(MuseumDirectory.all[0]), Place(MuseumDirectory.all[1])]
+        places.forEach(context.insert)
+        let show = Exhibition(title: "기획전", startDate: nil, endDate: nil, place: places[0])
+        context.insert(show)
+        for (place, exhibition) in [(places[0], show), (places[0], nil), (places[1], nil)] { context.insert(Artwork(takenAt: nil, place: place, exhibition: exhibition)) }
+        try context.save()
+        XCTAssertEqual(Pin.make(places, by: .place).map(\.count).sorted(), [1, 2])
+        let first = Pin.make(places, by: .exhibition)
+        XCTAssertEqual(first.count, 3)
+        for _ in 0..<20 { XCTAssertEqual(Pin.make(places.reversed(), by: .exhibition).map(\.id), first.map(\.id), "순서가 바뀌면 지도가 처음 위치로 돌아간다") }
+    }
+
     /// 실제 사진 보관함으로 확인: 찾기 → 다시 찾아도 재분석 없음 → 주소가 끊긴 사진 다시 연결
     func testRealLibraryScanAndRelink() async throws {
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { throw XCTSkip("사진 접근 권한이 없는 시뮬레이터") }
@@ -370,6 +423,18 @@ final class AppTests: XCTestCase {
         try await ScanWorker(modelContainer: container).scan(look: look) { await second.set($0) }
         let again = await second.last.total
         XCTAssertEqual(again, 0, "바뀌지 않은 사진은 다시 분석하지 않는다")
+
+        // "모든 사진 다시 확인하기"는 처음부터 다시 보고, 넘긴 방문은 그대로 둔다
+        let third = Recorder(), worker = ScanWorker(modelContainer: container)
+        try await worker.scan(again: true, look: look) { await third.set($0) }
+        let all = await third.last.total
+        XCTAssertEqual(all, total)
+        let same = try await worker.suggestions().first { $0.museum?.name == museum.name }
+        XCTAssertEqual(same?.photos.count, 3)
+        try await worker.setDismissed(found.photos.map(\.id), true)
+        try await worker.scan(again: true, look: look) { await third.set($0) }
+        let left = try await worker.suggestions()
+        XCTAssertFalse(left.contains { $0.museum?.name == museum.name })
 
         let asset = try XCTUnwrap(AssetLoader.asset(found.photos[0].id))
         let made = await PhotoImport.draft(from: asset)

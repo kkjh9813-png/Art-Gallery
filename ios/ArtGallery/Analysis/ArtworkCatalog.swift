@@ -30,7 +30,7 @@ actor ArtworkCatalog {
     private let fetch: Fetch
     private let describe: ArtworkMatcher.Describe
     private let famous: [CatalogEntry]
-    private var vectors: [String: ArtworkMatcher.Vector]?
+    private var known: [String: ArtworkMatcher.Work]?
     private var details: [String: CatalogWork] = [:]
     private var clearCount = 0
 
@@ -48,7 +48,7 @@ actor ArtworkCatalog {
     /// 받아 둔 목록과 그림 특징을 모두 지웁니다. 받는 중이던 것도 저장하지 않습니다.
     func clear() {
         clearCount += 1
-        vectors = nil
+        known = nil
         details = [:]
         store.clear()
     }
@@ -69,38 +69,51 @@ actor ArtworkCatalog {
         guard started == clearCount else { return }
         // 소장품 자료가 적은 곳(기획전 위주의 전시장 등)은 널리 알려진 그림과도 비교합니다.
         if wanted.count < 100 { wanted += famous }
-        if vectors == nil { vectors = store.vectors() }
-        var seen = Set(vectors?.keys.map { $0 } ?? [])
+        if known == nil { known = store.works() }
+        var seen = Set(known?.keys.map { $0 } ?? [])
         let missing = wanted.filter { seen.insert($0.id).inserted }
         guard !missing.isEmpty else { return }
 
         await progress(0, missing.count)
         let deadline = Date.now.addingTimeInterval(Self.maxSeconds)
         var done = 0, failures = 0, isStopped = false, next = missing.startIndex
-        await withTaskGroup(of: (String, ArtworkMatcher.Vector?).self) { group in
+        await withTaskGroup(of: (String, ArtworkMatcher.Work?).self) { group in
             func add() {
                 guard next < missing.endIndex, failures < 12, !isStopped else { return } // 인터넷이 끊겼거나 제한에 걸리면 그만둡니다.
                 let entry = missing[next], fetch = fetch, describe = describe
                 next += 1
-                group.addTask { (entry.id, await Self.vector(of: entry, fetch: fetch, describe: describe)) }
+                group.addTask { (entry.id, await Self.work(of: entry, fetch: fetch, describe: describe)) }
             }
             for _ in 0..<4 { add() }
-            for await (id, vector) in group {
+            for await (id, work) in group {
                 done += 1
                 if started != clearCount { isStopped = true }
-                if let vector, !isStopped { vectors?[id] = vector; failures = 0 } else { failures += 1 }
+                if let work, !isStopped { known?[id] = work; failures = 0 } else { failures += 1 }
                 await progress(done, missing.count)
                 if Task.isCancelled || Date.now > deadline { isStopped = true }
                 add()
             }
         }
-        if started == clearCount { store.save(vectors ?? [:]) }
+        if started == clearCount { store.save(known ?? [:]) }
     }
 
-    private static func vector(of entry: CatalogEntry, fetch: Fetch, describe: @escaping ArtworkMatcher.Describe) async -> ArtworkMatcher.Vector? {
-        let hash = Insecure.MD5.hash(data: Data(entry.file.replacingOccurrences(of: " ", with: "_").utf8)).map { String(format: "%02x", $0) }.joined()
-        guard let url = Wikidata.thumbnailURL(file: entry.file, md5: hash), let data = try? await fetch(url), let image = UIImage(data: data)?.cgImage else { return nil }
-        return try? await VisionQueue.run { try describe(image) }
+    private static func picture(_ file: String, fetch: Fetch) async -> Data? {
+        let hash = Insecure.MD5.hash(data: Data(file.replacingOccurrences(of: " ", with: "_").utf8)).map { String(format: "%02x", $0) }.joined()
+        guard let url = Wikidata.thumbnailURL(file: file, md5: hash) else { return nil }
+        return try? await fetch(url)
+    }
+
+    private static func work(of entry: CatalogEntry, fetch: Fetch, describe: @escaping ArtworkMatcher.Describe) async -> ArtworkMatcher.Work? {
+        guard let data = await picture(entry.file, fetch: fetch), let image = UIImage(data: data)?.cgImage else { return nil }
+        return try? await VisionQueue.run { try ArtworkMatcher.work(of: image, describe: describe) }
+    }
+
+    /// 도감에 있는 이 작품의 전체 그림. 일부만 찍은 사진 옆에 보여 줍니다.
+    func wholePicture(of id: String, near point: Coordinate?) async -> Data? {
+        guard Self.isOn else { return nil }
+        let entries = await collection(near: Self.publicMuseum(near: point)?.coordinate) + famous
+        guard let entry = entries.first(where: { $0.id == id }), let data = await Self.picture(entry.file, fetch: fetch), UIImage(data: data) != nil else { return nil }
+        return data
     }
 
     private func collection(near point: Coordinate?) async -> [CatalogEntry] {
@@ -116,15 +129,16 @@ actor ArtworkCatalog {
 
     func identify(_ preview: Data, strict: Bool = false) async -> Found {
         guard Self.isOn else { return Found() }
-        if vectors == nil { vectors = store.vectors() }
-        guard let vectors, !vectors.isEmpty, let image = UIImage(data: preview)?.cgImage else { return Found() }
+        if known == nil { known = store.works() }
+        guard let known, !known.isEmpty, let image = UIImage(data: preview)?.cgImage else { return Found() }
         let describe = describe
         guard let queries = try? await VisionQueue.run({ ArtworkMatcher.queryVectors(of: image, describe: describe) }) else { return Found() }
-        let near = vectors.map { (id: $0.key, distance: ArtworkMatcher.distance(queries, to: $0.value)) }.sorted { $0.distance < $1.distance }.prefix(4)
-            .filter { $0.distance < Self.looseLimit }
+        let near = known.map { (id: $0.key, match: ArtworkMatcher.compare(queries, to: $0.value)) }.sorted { $0.match.distance < $1.match.distance }.prefix(4)
+            .filter { $0.match.distance < Self.looseLimit }
         guard !near.isEmpty else { return Found() }
-        let works = await works(near.map(\.id))
-        let isSure = confidentMatch(near.map(\.distance), limit: strict ? Self.strictLimit : Self.limit, gap: Self.gap)
+        let parts = Set(near.filter(\.match.isPart).map(\.id))
+        let works = await works(near.map(\.id)).map { work in var work = work; work.isPart = parts.contains(work.id); return work }
+        let isSure = confidentMatch(near.map(\.match.distance), limit: strict || near[0].match.isPart ? Self.strictLimit : Self.limit, gap: Self.gap)
         return Found(best: isSure ? works.first { $0.id == near[0].id } : nil, candidates: works)
     }
 

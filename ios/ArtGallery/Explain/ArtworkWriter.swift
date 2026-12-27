@@ -68,6 +68,11 @@ final class ArtworkWriter {
             guard artwork.modelContext != nil else { return }
             if let work = found.best { artwork.fillEmpty(from: work) } else { guesses[artwork.uuid] = found.candidates }
         }
+        if artwork.isPart, artwork.wholePicture == nil {
+            let picture = await ArtworkCatalog.shared.wholePicture(of: artwork.catalogID, near: artwork.place?.coordinate)
+            guard artwork.modelContext != nil else { return }
+            artwork.wholePicture = picture
+        }
         let article = await WikipediaClient.article(id: artwork.catalogID, title: artwork.title, artist: artwork.artist)
         guard artwork.modelContext != nil else { return } // 그사이 지워진 작품
         if let article, artwork.background.isEmpty {
