@@ -2,6 +2,15 @@
 name: 전시물 구분
 on:
   workflow_dispatch:
+    inputs:
+      photos:
+        description: "잴 사진 목록(tools/artfilter 안의 파일)"
+        default: photos3.json
+      runner:
+        description: "맥 종류 (배정이 밀리면 다른 것으로)"
+        default: macos-26-intel
+        type: choice
+        options: [macos-26-intel, macos-26, macos-15, macos-15-intel]
 concurrency:
   group: art-filter-${{ github.ref }}
   cancel-in-progress: true
@@ -14,8 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artfilter/measure.swift -o measure && ./measure tools/artfilter/photos2.json tools/artindex/met.json ${{ matrix.shard }} 4 200-280
+      - env:
+          PHOTOS: ${{ inputs.photos }}
+        run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artfilter/measure.swift -o measure && ./measure "tools/artfilter/$PHOTOS" tools/artindex/met.json ${{ matrix.shard }} 4 280-347
