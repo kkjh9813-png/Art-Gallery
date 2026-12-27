@@ -1,25 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024">
-  <!-- 단색 액자 안에 납작하게 그린 모네의 수련. 색을 바꾸려면 아래 값만 고치면 됩니다. -->
-  <defs>
-    <clipPath id="canvas"><rect x="116" y="116" width="792" height="792" rx="140"/></clipPath>
-    <g id="lily">
-      <path fill="#d98aa6" d="M0 40 C-120 34 -150 -18 -146 -44 C-96 -40 -40 -8 0 40 C40 -8 96 -40 146 -44 C150 -18 120 34 0 40Z"/>
-      <path fill="#eeb0c2" d="M0 40 C-84 14 -104 -56 -88 -98 C-46 -74 -12 -24 0 40 C12 -24 46 -74 88 -98 C104 -56 84 14 0 40Z"/>
-      <path fill="#fbe3e6" d="M0 40 C-46 0 -46 -82 0 -132 C46 -82 46 0 0 40Z"/>
-      <ellipse cx="0" cy="26" rx="26" ry="13" fill="#f0c04e"/>
-    </g>
-  </defs>
-  <rect width="1024" height="1024" fill="#5d4b6b"/>
-  <g clip-path="url(#canvas)">
-    <rect width="1024" height="1024" fill="#3f7f86"/>
-    <rect width="1024" height="370" fill="#6d8f4e"/>
-    <path fill="#4f7443" d="M100 250 Q215 175 330 255 T550 262 T760 245 T930 265 V370 H100Z"/>
-    <path fill="none" stroke="#a9cdb4" stroke-width="46" d="M70 420 Q512 165 954 420"/>
-    <path fill="#2f666f" d="M100 650 Q310 612 512 648 T930 634 V930 H100Z"/>
-    <ellipse cx="235" cy="560" rx="96" ry="30" fill="#86ab5d"/>
-    <ellipse cx="800" cy="535" rx="80" ry="25" fill="#86ab5d"/>
-    <ellipse cx="850" cy="700" rx="120" ry="38" fill="#7ba254"/>
-    <ellipse cx="500" cy="775" rx="275" ry="82" fill="#94b865"/>
-    <use xlink:href="#lily" transform="translate(500 700) scale(1.62)"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- 스캔 테두리 안의 미술관과 그림: 작품을 인식해 미술관·전시회별로 정리한다는 뜻입니다. -->
+<rect width="1024" height="1024" fill="#1f5a4e"/><path fill="none" stroke="#ffffff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" d="M136 276V202Q136 136 202 136H276 M748 136H822Q888 136 888 202V276 M888 748V822Q888 888 822 888H748 M276 888H202Q136 888 136 822V748"/>
+<path fill="#ffffff" stroke="#ffffff" stroke-width="28" stroke-linejoin="round" d="M512 246L764 374H260Z"/>
+<rect x="262" y="418" width="60" height="272" rx="14" fill="#ffffff"/><rect x="702" y="418" width="60" height="272" rx="14" fill="#ffffff"/>
+<clipPath id="p5"><rect x="362" y="418" width="300" height="272" rx="26"/></clipPath><g clip-path="url(#p5)"><rect x="362" y="418" width="300" height="272" fill="#fff6e2"/><circle cx="578" cy="496.88" r="32.64" fill="#f2b33d"/><path fill="#7fb3a2" stroke="#7fb3a2" stroke-width="15" stroke-linejoin="round" d="M482 717.2L584 570.32L707 717.2Z"/><path fill="#5b9585" stroke="#5b9585" stroke-width="15" stroke-linejoin="round" d="M317 717.2L467 532.24L608 717.2Z"/></g><rect x="244" y="722" width="536" height="56" rx="20" fill="#ffffff"/>
 </svg>
