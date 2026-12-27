@@ -2,7 +2,7 @@
 name: 전시물 구분
 on:
   push:
-    paths: ["tools/artfilter/**"]
+    paths: ["tools/artfilter/measure.swift", "tools/artfilter/*.json"]
 permissions:
   contents: read
 jobs:

@@ -11,8 +11,8 @@ final class CoreTests: XCTestCase {
     func plan(_ photos: [ScannedPhoto]) -> [VisitSuggestion] { VisitPlanner.plan(photos, museums: MuseumDirectory.all) }
 
     func testClassifier() {
-        XCTAssertEqual(PhotoClassifier.kind(for: .init(textCoverage: 0.2, textRegions: 9, artScore: 0)), .label)
-        XCTAssertEqual(PhotoClassifier.kind(for: .init(textCoverage: 0.01, textRegions: 9, artScore: 0.5)), .art, "작품 옆의 작은 명판")
+        XCTAssertEqual(PhotoClassifier.kind(for: .init(textCoverage: 0.2, textRegions: 9)), .label)
+        XCTAssertEqual(PhotoClassifier.kind(for: .init(textCoverage: 0.01, textRegions: 9)), .art, "작품 옆의 작은 명판")
         XCTAssertTrue(PhotoClassifier.isDetail(distance: 0.2, seconds: 30))
         XCTAssertFalse(PhotoClassifier.isDetail(distance: 0.2, seconds: 900))
         XCTAssertFalse(PhotoClassifier.isDetail(distance: 0.9, seconds: 30))

@@ -213,6 +213,16 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(PhotoClassifier.kind(for: plain), .art, "\(plain)")
     }
 
+    func testExhibitModelIsBundled() throws {
+        let model = try XCTUnwrap(ExhibitModel.shared)
+        XCTAssertEqual(model.weights.count, 768)
+        XCTAssertLessThan(model.museumLimit, model.limit, "미술관에서는 조금 너그럽게")
+        XCTAssertFalse(model.isExhibit([1, 2], isInMuseum: true), "길이가 다르면 고르지 않는다")
+        let vector = model.weights.map { $0 > 0 ? Float(0.05) : -0.05 }
+        XCTAssertTrue(model.isExhibit(vector, isInMuseum: false))
+        XCTAssertFalse(model.isExhibit(vector.map { -$0 }, isInMuseum: true))
+    }
+
     func testDeletingPlaceKeepsArtworks() async throws {
         let target = LocationChoice(museum: MuseumDirectory.all[0]).resolve(in: context)
         try await PhotoImport.save([draft(plainImage(), .art, id: "a")], place: target.place, exhibition: nil, in: context)

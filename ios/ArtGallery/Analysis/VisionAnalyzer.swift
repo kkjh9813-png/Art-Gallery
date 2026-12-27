@@ -4,20 +4,19 @@ import GalleryCore
 import Vision
 
 enum VisionAnalyzer {
-    /// Vision이 붙이는 이름표 중 작품·미술관으로 볼 것들
-    static let artLabels: Set<String> = [
-        "art", "painting", "artwork", "sculpture", "statue", "museum", "gallery", "drawing", "illustrations", "mural", "frame", "picture_frame",
-        "portrait", "tapestry", "pottery", "ceramics", "decorative_art",
-    ]
-
+    /// 글자가 얼마나 있는지. 명판을 가리는 데 씁니다.
     static func signals(of image: CGImage) throws -> PhotoSignals {
         let text = VNDetectTextRectanglesRequest()
-        let classify = VNClassifyImageRequest()
-        prepare(classify)
-        try VNImageRequestHandler(cgImage: image).perform([text, classify])
+        try VNImageRequestHandler(cgImage: image).perform([text])
         let boxes = (text.results ?? []).map(\.boundingBox)
-        let score = (classify.results ?? []).filter { artLabels.contains($0.identifier) }.map { Double($0.confidence) }.max() ?? 0
-        return PhotoSignals(textCoverage: boxes.reduce(0) { $0 + Double($1.width * $1.height) }, textRegions: boxes.count, artScore: score)
+        return PhotoSignals(textCoverage: boxes.reduce(0) { $0 + Double($1.width * $1.height) }, textRegions: boxes.count)
+    }
+
+    /// 자동으로 찾을 때: 명판인지, 아니면 그림·전시물인지
+    static func look(at image: CGImage, isInMuseum: Bool) throws -> (kind: PhotoKind, isArt: Bool) {
+        if PhotoClassifier.kind(for: try signals(of: image)) == .label { return (.label, false) }
+        guard let model = ExhibitModel.shared, let vector = try ArtworkMatcher.vector(of: image) else { return (.art, false) }
+        return (.art, model.isExhibit(vector, isInMuseum: isInMuseum))
     }
 
     /// 명판의 글을 읽습니다. 사용자가 저장하기로 한 사진에만 씁니다.

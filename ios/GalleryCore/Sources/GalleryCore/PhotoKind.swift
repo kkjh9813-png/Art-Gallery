@@ -19,12 +19,9 @@ public struct PhotoSignals: Equatable, Sendable {
     public var textCoverage: Double
     /// 글자 영역의 개수
     public var textRegions: Int
-    /// 그림·조각·미술관으로 보이는 정도(0~1)
-    public var artScore: Double
-    public init(textCoverage: Double, textRegions: Int, artScore: Double) {
+    public init(textCoverage: Double, textRegions: Int) {
         self.textCoverage = textCoverage
         self.textRegions = textRegions
-        self.artScore = artScore
     }
 }
 
@@ -32,7 +29,6 @@ public struct PhotoSignals: Equatable, Sendable {
 public enum PhotoClassifier {
     public static let labelCoverage = 0.05
     public static let labelRegions = 4
-    public static let artThreshold = 0.25
     /// 이 거리보다 가까우면 같은 작품으로 봅니다(0이면 같은 사진).
     public static let sameArtworkDistance = 0.45
     public static let sameArtworkSeconds: TimeInterval = 120
@@ -41,8 +37,6 @@ public enum PhotoClassifier {
     public static func kind(for signals: PhotoSignals) -> PhotoKind {
         signals.textRegions >= labelRegions && signals.textCoverage >= labelCoverage ? .label : .art
     }
-
-    public static func looksLikeArt(_ signals: PhotoSignals) -> Bool { signals.artScore >= artThreshold }
 
     /// 바로 앞 작품과 거의 같은 장면을 금방 다시 찍었으면 추가 컷입니다.
     public static func isDetail(distance: Double, seconds: TimeInterval) -> Bool {
