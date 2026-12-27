@@ -37,10 +37,12 @@ import Vision
     static func main() async throws {
         print("LABELS", try VNClassifyImageRequest().supportedIdentifiers().joined(separator: ","))
         let list = try JSONDecoder().decode([[String]].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
-        let works = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))).prefix(200)
-        let jobs: [(String, String, URL)] = list.compactMap { row in thumbnail(row[2]).map { (row[0], row[1], $0) } }
-            + works.compactMap { id in URL(string: "https://storage.googleapis.com/gcs-public-data--met/\(id)/0.jpg").map { ("hung", "1", $0) } }
-        var random = Gallery.SystemSeed(), failed = 0
+        let works = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])))
+        let shard = Int(CommandLine.arguments[3])!, shards = Int(CommandLine.arguments[4])!, hung = CommandLine.arguments[5].split(separator: "-").map { Int($0)! }
+        let all: [(String, String, URL)] = list.compactMap { row in thumbnail(row[2]).map { (row[0], row[1], $0) } }
+            + works[hung[0]..<min(hung[1], works.count)].compactMap { id in URL(string: "https://storage.googleapis.com/gcs-public-data--met/\(id)/0.jpg").map { ("hung", "1", $0) } }
+        let jobs = all.indices.filter { $0 % shards == shard }.map { all[$0] } // 여러 맥에 나눠 맡깁니다.
+        var random = Gallery.SystemSeed(s: UInt64(7 + shard)), failed = 0
         await withTaskGroup(of: (Int, Data?).self) { group in
             var next = 0
             func add() { if next < jobs.count { let i = next; next += 1; group.addTask { (i, await get(jobs[i].2)) } } }

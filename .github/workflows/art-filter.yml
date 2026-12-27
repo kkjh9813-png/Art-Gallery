@@ -10,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26-intel, macos-26]
-    runs-on: ${{ matrix.runner }}
+        shard: [0, 1, 2, 3]
+    runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artfilter/measure.swift -o measure && ./measure tools/artfilter/photos.json tools/artindex/met.json
+      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artfilter/measure.swift -o measure && ./measure tools/artfilter/photos2.json tools/artindex/met.json ${{ matrix.shard }} 4 200-280
