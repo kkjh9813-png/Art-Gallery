@@ -1,4 +1,4 @@
-# 아이폰 앱 빌드와 테스트. 비공개 저장소에서는 무료 실행 시간을 쓰므로(맥은 10배로 계산) ios 폴더가 바뀔 때만 돕니다.
+# 아이폰 앱 빌드와 테스트. 비공개 저장소에서는 무료 사용량을 쓰므로(맥은 분당 요금이 비쌈) ios 폴더가 바뀔 때만 돕니다.
 name: iOS
 
 on:
@@ -53,13 +53,16 @@ jobs:
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
-          for tab in detail map; do
+          for tab in detail library visits discover map settings; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
-            sleep 6
+            sleep 5
             xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
-            sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$tab.png" --out "shots/$tab.jpg" > /dev/null
-            echo "SHOT $tab $(base64 -i shots/$tab.jpg)"
           done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ios/shots
+          retention-days: 7
       - name: 앱스토어용 빌드
         run: |
           set -o pipefail
