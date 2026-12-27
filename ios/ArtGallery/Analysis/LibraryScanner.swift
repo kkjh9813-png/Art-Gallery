@@ -22,21 +22,34 @@ final class LibraryScanner {
     private(set) var errorMessage: String?
     private var task: Task<Void, Never>?
     private let container: ModelContainer
+    /// 기록을 고치는 곳은 하나만 둡니다. 여럿이면 분석하는 동안 넘긴 표시를 옛 값으로 덮을 수 있습니다.
+    private var worker: ScanWorker?
+    /// 넘기기를 누른 사진. 저장이 끝나기 전에 만들어진 옛 제안이 화면에 되살아나지 않게 합니다.
+    private var justSkipped: Set<String> = []
 
     init(container: ModelContainer) { self.container = container }
 
-    func start() {
+    private func readyWorker() async -> ScanWorker {
+        if let worker { return worker }
+        let container = container
+        // @ModelActor는 만들어진 곳에서 일하므로, 화면이 멈추지 않게 뒤에서 만듭니다.
+        let made = await Task.detached(priority: .utility) { ScanWorker(modelContainer: container) }.value
+        if let worker { return worker }
+        worker = made
+        return made
+    }
+
+    /// - Parameter again: 이미 본 사진까지 처음부터 다시 봅니다. 저장한 작품과 넘긴 방문은 그대로입니다.
+    func start(again: Bool = false) {
         guard !isScanning else { return }
         isScanning = true
         errorMessage = nil
         progress = ScanProgress()
-        let container = container
         task = Task {
             defer { isScanning = false }
-            // @ModelActor는 만들어진 곳에서 일하므로, 화면이 멈추지 않게 뒤에서 만듭니다.
-            let worker = await Task.detached(priority: .utility) { ScanWorker(modelContainer: container) }.value
+            let worker = await readyWorker()
             do {
-                try await worker.scan { [weak self] progress in await self?.update(progress) }
+                try await worker.scan(again: again) { [weak self] progress in await self?.update(progress) }
             } catch is CancellationError {
                 // 멈춘 곳까지의 결과는 남아 있고, 다음에 이어서 합니다.
             } catch {
@@ -48,33 +61,42 @@ final class LibraryScanner {
 
     func stop() { task?.cancel() }
 
-    private func update(_ value: ScanProgress) { progress = value }
+    /// 모든 기록을 지우기 전에 하던 일을 끝내고 손을 뗍니다.
+    func halt() async {
+        task?.cancel()
+        await task?.value
+        worker = nil
+        justSkipped = []
+    }
+
+    private func update(_ value: ScanProgress) async {
+        progress = value
+        if value.done > 0, value.done % 200 == 0 { await refreshSuggestions() } // 오래 걸리면 찾은 것부터 보여 줍니다.
+    }
 
     func refreshSuggestions() async {
-        let container = container
-        let worker = await Task.detached(priority: .userInitiated) { ScanWorker(modelContainer: container) }.value
-        suggestions = (try? await worker.suggestions()) ?? []
+        let found = (try? await readyWorker().suggestions()) ?? []
+        suggestions = found.filter { visit in !visit.photos.contains { justSkipped.contains($0.id) } }
     }
 
     func dismiss(_ suggestion: VisitSuggestion) async {
+        let ids = suggestion.photos.map(\.id)
+        justSkipped.formUnion(ids)
         suggestions.removeAll { $0.id == suggestion.id }
-        let container = container
-        let worker = await Task.detached { ScanWorker(modelContainer: container) }.value
-        try? await worker.setDismissed(suggestion.photos.map(\.id), true)
+        do { try await readyWorker().setDismissed(ids, true) } catch {
+            errorMessage = "넘긴 것을 저장하지 못했어요. 저장 공간을 확인해 주세요."
+        }
     }
 
     /// 저장이 끝난 뒤, 뺀 사진이 다시 제안되지 않게 합니다.
     func finishReview(excluded: [String]) async {
-        let container = container
-        let worker = await Task.detached { ScanWorker(modelContainer: container) }.value
-        try? await worker.setDismissed(excluded, true)
+        try? await readyWorker().setDismissed(excluded, true)
         await refreshSuggestions()
     }
 
     func restoreDismissed() async {
-        let container = container
-        let worker = await Task.detached { ScanWorker(modelContainer: container) }.value
-        try? await worker.restoreDismissed()
+        justSkipped = []
+        try? await readyWorker().restoreDismissed()
         await refreshSuggestions()
     }
 }
@@ -83,13 +105,13 @@ final class LibraryScanner {
 @ModelActor
 actor ScanWorker {
     /// 분석 방법을 크게 바꿔 전부 다시 보고 싶을 때만 올립니다.
-    static let version = 2
+    static let version = 3
     private static let batch = 40
 
     /// 사진 한 장을 보고 종류와 전시물인지를 정합니다. 시험에서는 정해 둔 답으로 바꿔 끼웁니다.
     typealias Look = @Sendable (CGImage, _ isInMuseum: Bool) throws -> (kind: PhotoKind, isArt: Bool)
 
-    func scan(look: @escaping Look = { try VisionAnalyzer.look(at: $0, isInMuseum: $1) }, report: @Sendable (ScanProgress) async -> Void) async throws {
+    func scan(again: Bool = false, look: @escaping Look = { try VisionAnalyzer.look(at: $0, isInMuseum: $1) }, report: @Sendable (ScanProgress) async -> Void) async throws {
         var assets: [String: PHAsset] = [:]
         var stamps: [AssetStamp] = []
         let options = PHFetchOptions()
@@ -102,6 +124,7 @@ actor ScanWorker {
         }
 
         var records = Dictionary(try modelContext.fetch(FetchDescriptor<ScanRecord>()).map { ($0.assetID, $0) }) { first, _ in first }
+        if again { for record in records.values { record.version = 0 } } // 도중에 멈춰도 다음에 이어서 봅니다.
         let diff = LibraryDiff(current: stamps, known: records.mapValues { ($0.modifiedAt, $0.version) }, version: Self.version)
 
         // "선택한 사진만"일 때는 안 보인다고 지워진 것이 아니므로 기록을 남겨 둡니다.
@@ -110,7 +133,7 @@ actor ScanWorker {
         }
 
         // 구분 기준이 바뀌었으면 예전에 적어 둔 시각과 위치부터 지우고 새로 봅니다.
-        for record in records.values where record.version != Self.version { record.forget() }
+        for record in records.values where record.version != Self.version && record.version != 0 && !record.isDismissed { record.forget() }
         try modelContext.save()
 
         let museums = try allMuseums()
@@ -140,13 +163,15 @@ actor ScanWorker {
     private func forgetStrayLabels() throws {
         let records = try modelContext.fetch(FetchDescriptor<ScanRecord>())
         let kept = Set(VisitPlanner.exhibits(in: records.compactMap(\.scanned)).map(\.id))
-        for record in records where record.takenAt != nil && !kept.contains(record.assetID) { record.forget() }
+        for record in records where record.takenAt != nil && !record.isDismissed && !kept.contains(record.assetID) { record.forget() }
     }
 
     /// 사진을 볼 수 없었으면 false. 그림·전시물과 명판일 때만 시각과 위치를 적고, 나머지는 "봤음"만 적습니다.
     private func analyze(_ asset: PHAsset, into record: ScanRecord, museums: [Museum], look: @escaping Look) async -> Bool {
-        record.forget()
         record.modifiedAt = asset.modificationDate
+        // 넘긴 사진은 다시 보지 않습니다. 언제 어디서였는지를 남겨 두어야 그 방문을 다시 제안하지 않을 수 있습니다.
+        if record.isDismissed { record.version = Self.version; return true }
+        record.forget()
         record.version = 0
         let point = asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
         let isInMuseum = point.flatMap { nearestMuseum(to: $0, in: museums) } != nil
@@ -165,21 +190,26 @@ actor ScanWorker {
     }
 
     private func allMuseums() throws -> [Museum] {
-        let places = try modelContext.fetch(FetchDescriptor<Place>()).map(\.museum)
+        let places = try ModelContext(modelContainer).fetch(FetchDescriptor<Place>()).map(\.museum)
         let known = Set(places.map(\.id))
         return places + MuseumDirectory.all.filter { !known.contains($0.id) }
     }
 
-    /// 아직 저장하거나 넘기지 않은 사진으로 방문을 제안합니다.
+    /// 아직 저장하거나 넘기지 않은 방문을 제안합니다.
     func suggestions() throws -> [VisitSuggestion] {
-        let saved = try modelContext.fetch(FetchDescriptor<ArtPhoto>())
-        let savedIDs = Set(saved.compactMap(\.localID))
-        let savedPrints = Set(saved.compactMap(\.fingerprint)) // 기기를 바꿔 주소가 달라져도 다시 제안하지 않게
-        let pending = try modelContext.fetch(FetchDescriptor<ScanRecord>(predicate: #Predicate { !$0.isDismissed })).filter { record in
-            !savedIDs.contains(record.assetID)
-                && !(PhotoFingerprint(takenAt: record.takenAt, width: record.width, height: record.height).map(savedPrints.contains) ?? false)
+        let photos = try ModelContext(modelContainer).fetch(FetchDescriptor<ArtPhoto>()) // 화면에서 방금 바꾼 내용까지 읽으려고 새로 엽니다.
+        let savedIDs = Set(photos.compactMap(\.localID))
+        let savedPrints = Set(photos.compactMap(\.fingerprint)) // 기기를 바꿔 주소가 달라져도 다시 제안하지 않게
+        var saved = Set<String>(), skipped = Set<String>(), scanned: [ScannedPhoto] = []
+        for record in try modelContext.fetch(FetchDescriptor<ScanRecord>()) {
+            guard var photo = record.scanned else { continue }
+            if savedIDs.contains(record.assetID) || PhotoFingerprint(takenAt: record.takenAt, width: record.width, height: record.height).map(savedPrints.contains) ?? false {
+                saved.insert(photo.id)
+            } else if record.isDismissed { skipped.insert(photo.id) }
+            if record.isDismissed && photo.kind != .label { photo.looksLikeArt = true }
+            scanned.append(photo)
         }
-        return VisitPlanner.plan(pending.compactMap(\.scanned), museums: try allMuseums())
+        return VisitPlanner.pending(scanned, saved: saved, skipped: skipped, museums: try allMuseums())
     }
 
     func setDismissed(_ ids: [String], _ value: Bool) throws {

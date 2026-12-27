@@ -10,6 +10,7 @@ struct ArtGalleryApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        ServiceKey.clearAfterReinstall(hasRecords: Storage.hasRecords)
         do {
             container = try Storage.makeContainer(inMemory: DemoData.isRequested)
         } catch {

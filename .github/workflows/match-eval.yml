@@ -8,6 +8,11 @@ on:
         default: 모두
         type: choice
         options: [모두, 전체, 일부]
+      runner:
+        description: "맥 종류 (배정이 밀리면 다른 것으로)"
+        default: macos-26-intel
+        type: choice
+        options: [macos-26-intel, macos-26, macos-15, macos-15-intel]
 concurrency:
   group: match-eval-${{ github.ref }}
   cancel-in-progress: true
@@ -16,7 +21,7 @@ permissions:
 jobs:
   evaluate:
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

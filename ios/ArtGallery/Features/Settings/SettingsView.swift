@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var linkResult: String?
     @State private var isChecking = false
     @State private var isDeleting = false
+    @State private var catalogSize: Int64 = 0
 
     private var access: String {
         switch library.status {
@@ -45,6 +46,12 @@ struct SettingsView: View {
                 Section {
                     Toggle("작품 정보 자동으로 찾기", isOn: $lookUp)
                 } footer: { Text("위키데이터·위키백과·위키미디어 공용에서 작품 목록과 작은 그림을 받아, 내 사진과 이 아이폰 안에서 비교합니다. 미술관마다 처음 한 번 10~20MB쯤 받습니다. 내 사진은 보내지 않습니다.") }
+
+                Section {
+                    LabeledContent("받아 둔 미술관 자료", value: catalogSize.formatted(.byteCount(style: .file)))
+                    Button("받아 둔 자료 지우기") { Task { await ArtworkCatalog.shared.clear(); catalogSize = await ArtworkCatalog.shared.size() } }.disabled(catalogSize == 0)
+                } footer: { Text("작품을 비교하려고 받은 목록과 그림 특징입니다. 지워도 저장한 작품은 그대로이고, 필요하면 다시 받습니다. 앱을 삭제하면 이 자료와 앱에 저장한 작품 기록이 모두 함께 지워집니다. 사진 보관함의 원본은 남습니다.") }
+                .task { catalogSize = await ArtworkCatalog.shared.size() }
 
                 ServiceKeySection()
                 Section { Toggle("사진 위에 전시회 이름 표시", isOn: $showExhibition) }
@@ -83,13 +90,19 @@ struct SettingsView: View {
 
     private func deleteAll() {
         writer.reset()
+        Task {
+            await scanner.halt() // 분석하던 기록을 지우면 안 되므로 먼저 멈춥니다.
+            eraseRecords()
+            await ArtworkCatalog.shared.clear() // 다녀온 미술관이 드러나는 임시 파일
+            catalogSize = 0
+            await scanner.refreshSuggestions()
+        }
+    }
+
+    private func eraseRecords() {
         for artwork in (try? context.fetch(FetchDescriptor<Artwork>())) ?? [] { context.delete(artwork) }
         for place in (try? context.fetch(FetchDescriptor<Place>())) ?? [] { context.delete(place) }
         for record in (try? context.fetch(FetchDescriptor<ScanRecord>())) ?? [] { context.delete(record) }
         try? context.save()
-        Task {
-            await ArtworkCatalog.shared.clear() // 다녀온 미술관이 드러나는 임시 파일
-            await scanner.refreshSuggestions()
-        }
     }
 }

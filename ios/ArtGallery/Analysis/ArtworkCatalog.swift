@@ -53,6 +53,9 @@ actor ArtworkCatalog {
         store.clear()
     }
 
+    /// 받아 둔 자료의 크기
+    func size() -> Int64 { store.size() }
+
     /// 소장품을 물어봐도 되는 곳. 앱에 든 공개 미술관만이며, 직접 등록한 장소(작업실 등)는 해당하지 않습니다.
     static func publicMuseum(near point: Coordinate?) -> Museum? { point.flatMap { nearestMuseum(to: $0, in: MuseumDirectory.all) } }
 

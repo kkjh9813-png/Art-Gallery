@@ -36,6 +36,11 @@ struct CatalogStore: Sendable {
         try? encoder.encode(vectors.mapValues { vector in vector.withUnsafeBufferPointer { Data(buffer: $0) } }).write(to: vectorFile, options: .atomic)
     }
 
+    func size() -> Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    }
+
     func clear() { try? FileManager.default.removeItem(at: folder) }
 
     private func makeFolder() { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }

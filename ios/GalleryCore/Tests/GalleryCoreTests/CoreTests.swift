@@ -56,6 +56,23 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(VisitPlanner.exhibits(in: [photo("명판 먼저", 0, orsay, .label, art: false), photo("그림", 5, orsay)]).count, 2)
     }
 
+    func testSkippedVisitStaysAway() {
+        let orsay = MuseumDirectory.all.first { $0.name == "오르세 미술관" }!.coordinate
+        func photo(_ id: String, _ minutes: Double, _ point: Coordinate?) -> ScannedPhoto {
+            ScannedPhoto(id: id, takenAt: Date(timeIntervalSince1970: 1_754_742_720 + minutes * 60), coordinate: point, kind: .art, looksLikeArt: true)
+        }
+        func left(_ photos: [ScannedPhoto], saved: Set<String> = [], skipped: Set<String> = []) -> [[String]] {
+            VisitPlanner.pending(photos, saved: saved, skipped: skipped, museums: MuseumDirectory.all).map { $0.photos.map(\.id) }
+        }
+        let visit = [photo("a", 0, orsay), photo("b", 5, orsay)]
+        XCTAssertEqual(left(visit), [["a", "b"]])
+        XCTAssertEqual(left(visit, skipped: ["a", "b"]), [])
+        XCTAssertEqual(left(visit + [photo("새로 찾은 사진", 8, orsay)], skipped: ["a", "b"]), [], "넘긴 방문에 사진이 더해져도 다시 묻지 않는다")
+        XCTAssertEqual(left(visit + [photo("다음 날", 1440, orsay)], skipped: ["a", "b"]), [["다음 날"]], "다른 날은 새 방문이다")
+        XCTAssertEqual(left(visit + [photo("c", 8, orsay)], saved: ["a"], skipped: ["b"]), [["c"]], "저장한 방문은 새 사진만 묻는다")
+        XCTAssertEqual(left([photo("x", 0, nil), photo("y", 5, nil), photo("z", 9, nil)], skipped: ["x", "y"]), [], "어디인지 모르는 방문도")
+    }
+
     func testPlannerIsFastOnLargeLibrary() {
         let many = (0..<30_000).map { photo("\($0)", Double($0) * 7, $0 % 3 == 0 ? orsay : nil) }
         let start = Date()

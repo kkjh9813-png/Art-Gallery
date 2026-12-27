@@ -83,13 +83,14 @@ jobs:
           xcrun simctl boot "$DEVICE" 2> /dev/null || true
           xcrun simctl bootstatus "$DEVICE" > /dev/null
           mkdir -p shots
-          for tab in library settings detail review; do
+          # 지도는 바탕을 받아 그리는 동안에도 크기가 커서, 넉넉히 기다린 뒤 찍습니다.
+          for tab in library settings detail map mapplace discover review; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             # 느린 맥에서는 첫 화면이 늦게 뜹니다. 하얀 화면이면 더 기다리고, 끝내 안 뜨면 실패로 봅니다.
             # 사진 추가 화면은 그림을 다 받고(최대 3분) 확인 화면이 뜰 때까지 기다립니다. 진행 중인 화면은 크기가 작습니다.
             NEED=$([ $tab = review ] && echo 18500 || echo 14000)
             for try in $(seq 1 $([ $tab = review ] && echo 16 || echo 8)); do
-              sleep $([ $tab = review ] && echo 25 || echo 5)
+              sleep $(case $tab in review) echo 25;; map*) echo 20;; *) echo 5;; esac)
               xcrun simctl io "$DEVICE" screenshot "shots/$tab.png"
               sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$tab.png" --out "$TMPDIR/$tab.jpg" > /dev/null
               SIZE=$(stat -f %z "$TMPDIR/$tab.jpg")

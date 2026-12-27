@@ -13,6 +13,13 @@ enum ServiceKey {
         return String(data: data, encoding: .utf8)
     }
 
+    /// 키체인은 앱을 지워도 남습니다. 지웠다가 새로 설치했으면 예전 인증키를 지웁니다.
+    static func clearAfterReinstall(hasRecords: Bool, settings: UserDefaults = .standard) {
+        guard !settings.bool(forKey: SettingKey.isInstalled) else { return }
+        if !hasRecords { _ = save("") }
+        settings.set(true, forKey: SettingKey.isInstalled)
+    }
+
     /// 빈 글이면 지웁니다.
     static func save(_ text: String) -> Bool {
         let status = SecItemDelete(item as CFDictionary)

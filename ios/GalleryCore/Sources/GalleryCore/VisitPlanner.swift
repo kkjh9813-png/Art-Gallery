@@ -64,6 +64,20 @@ public enum VisitPlanner {
         return (visits.values + groupUnknown(unknown)).sorted { $0.date > $1.date }
     }
 
+    /// 아직 저장하지도 넘기지도 않은 방문만 남깁니다.
+    /// 넘긴 방문은 통째로 기억합니다. 같은 날 같은 곳에서 찍은 사진이 나중에 더 발견돼도 다시 제안하지 않습니다.
+    /// 일부를 저장한 방문은 새로 발견된 사진만 제안합니다.
+    public static func pending(_ photos: [ScannedPhoto], saved: Set<String>, skipped: Set<String>, museums: [Museum]) -> [VisitSuggestion] {
+        plan(photos, museums: museums).compactMap { visit in
+            let ids = visit.photos.map(\.id)
+            if !ids.contains(where: saved.contains), ids.contains(where: skipped.contains) { return nil }
+            var left = visit
+            left.photos = visit.photos.filter { !saved.contains($0.id) && !skipped.contains($0.id) }
+            let arts = left.photos.filter { $0.looksLikeArt && $0.kind != .label }.count
+            return arts >= (visit.museum == nil ? 2 : 1) ? left : nil
+        }
+    }
+
     /// 그림·전시물 사진과 그 곁에서 찍은 명판만 찍은 순서대로 남깁니다. 미술관 안에서 찍었어도 사람·음식·풍경 사진은 제안하지 않습니다.
     public static func exhibits(in photos: [ScannedPhoto]) -> [ScannedPhoto] {
         let sorted = photos.filter { $0.looksLikeArt || $0.kind == .label }.sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }

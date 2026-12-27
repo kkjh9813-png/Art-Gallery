@@ -10,6 +10,7 @@ struct DiscoverView: View {
     @Environment(\.openURL) private var openURL
     @State private var picked: [PhotosPickerItem] = []
     @State private var review: ReviewRequest?
+    @State private var isAskingAgain = false
 
     var body: some View {
         NavigationStack {
@@ -61,6 +62,11 @@ struct DiscoverView: View {
                     Button("멈추기") { scanner.stop() }
                 } else {
                     Button("새 사진 찾아보기", systemImage: "sparkle.magnifyingglass") { scanner.start() }
+                    Button("모든 사진 다시 확인하기", systemImage: "arrow.clockwise") { isAskingAgain = true }
+                        .confirmationDialog("사진 보관함을 처음부터 다시 볼까요?", isPresented: $isAskingAgain, titleVisibility: .visible) {
+                            Button("다시 확인하기") { scanner.start(again: true) }
+                            Button("넘긴 방문까지 다시 확인하기") { Task { await scanner.restoreDismissed(); scanner.start(again: true) } }
+                        } message: { Text("저장한 작품은 그대로 두고, 아직 저장하지 않은 사진을 다시 찾아요. 사진이 많으면 오래 걸려요.") }
                 }
                 if library.isLimited { Button("허용한 사진 바꾸기", systemImage: "checklist") { library.manageSelection() } }
             } header: { Text("자동으로 찾기") } footer: {
@@ -79,8 +85,10 @@ struct DiscoverView: View {
                     }
                 }
                 ForEach(scanner.suggestions) { suggestion in
-                    Button { review = ReviewRequest(source: .suggestions([suggestion])) } label: { SuggestionRow(suggestion: suggestion) }
-                        .buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Button { review = ReviewRequest(source: .suggestions([suggestion])) } label: { SuggestionRow(suggestion: suggestion) }.buttonStyle(.plain)
+                        Button("넘기기 (다시 제안하지 않기)") { Task { await scanner.dismiss(suggestion) } }.font(.subheadline).buttonStyle(.borderless)
+                    }
                         .swipeActions { Button("넘기기", role: .destructive) { Task { await scanner.dismiss(suggestion) } } }
                 }
             }

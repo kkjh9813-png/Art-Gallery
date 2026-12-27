@@ -6,6 +6,8 @@ import SwiftUI
 enum DemoData {
     #if DEBUG
     static var isRequested: Bool { CommandLine.arguments.contains("-demo") }
+    /// 지도에서 장소를 누른 것처럼 옮겨 보기(-tab mapplace)
+    static var opensMapPlace: Bool { UserDefaults.standard.string(forKey: "tab") == "mapplace" }
     static var opensDetail: Bool { UserDefaults.standard.string(forKey: "tab") == "detail" }
     /// 저장 전 확인 화면 시험용(-tab review)
     static var reviewDrafts: [DraftPhoto]? {
@@ -19,7 +21,7 @@ enum DemoData {
             return DraftPhoto(assetID: "demo\(index)", takenAt: day.addingTimeInterval(spot.0 * 60), coordinate: spot.1, width: 600, height: 500, preview: image.jpegData(compressionQuality: 0.7)!)
         }
     }
-    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working"].contains($0) ? "discover" : $0) } ?? .library }
+    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working"].contains($0) ? "discover" : $0 == "mapplace" ? "map" : $0) } ?? .library }
 
     @MainActor static func fillIfRequested(_ container: ModelContainer) {
         guard isRequested else { return }
@@ -62,6 +64,7 @@ enum DemoData {
     #else
     static let isRequested = false
     static let opensDetail = false
+    static let opensMapPlace = false
     static let reviewDrafts: [DraftPhoto]? = nil
     static let startTab = AppTab.library
     static func fillIfRequested(_ container: ModelContainer) {}

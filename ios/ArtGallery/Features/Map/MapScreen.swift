@@ -5,28 +5,17 @@ import MapKit
 import SwiftData
 import SwiftUI
 
-private struct Pin: Identifiable {
-    let id: String
-    let title: String
-    let place: Place
-    let exhibition: Exhibition?
-    let artworks: [Artwork]
-    let coordinate: Coordinate
-}
-
-private struct PinGroup: Identifiable {
-    let pins: [Pin]
-    var id: String { pins.map(\.id).joined() }
-}
-
-private extension Coordinate {
+extension Coordinate {
     var location: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 }
 
 struct MapScreen: View {
-    private enum Mode: String, CaseIterable { case place = "미술관별", exhibition = "전시회별" }
     @Query private var places: [Place]
-    @State private var mode = Mode.place
+    @Query private var artworks: [Artwork]
+    @State private var mode = MapMode.place
+    /// 화면을 그릴 때마다 모든 작품을 훑지 않도록, 자료가 바뀔 때만 다시 만듭니다.
+    @State private var pins: [Pin] = []
+    @State private var selected: String?
     @State private var position = MapCameraPosition.automatic
     @State private var region: MKCoordinateRegion?
     @State private var opened: PinGroup?
@@ -35,16 +24,6 @@ struct MapScreen: View {
     @State private var isSearching = false
     @State private var permission = LocationPermission()
 
-    private var pins: [Pin] {
-        places.flatMap { place -> [Pin] in
-            guard let point = place.coordinate, let artworks = place.artworks, !artworks.isEmpty else { return [] }
-            if mode == .place { return [Pin(id: place.uuid.uuidString, title: place.name, place: place, exhibition: nil, artworks: artworks, coordinate: point)] }
-            return Dictionary(grouping: artworks) { $0.exhibition?.uuid }.values.map { list in
-                let show = list[0].exhibition
-                return Pin(id: (show?.uuid ?? place.uuid).uuidString, title: show?.title ?? place.name, place: place, exhibition: show, artworks: list, coordinate: point)
-            }.sorted { $0.title < $1.title }
-        }
-    }
     /// 화면 너비의 약 1/8 안에 있는 핀은 하나로 합칩니다.
     private var groups: [PinGroup] { clusterPins(pins, radius: (region?.span.longitudeDelta ?? 1) / 8, at: \.coordinate).map(PinGroup.init) }
 
@@ -53,7 +32,7 @@ struct MapScreen: View {
             UserAnnotation()
             ForEach(groups) { group in
                 Annotation(group.pins.count == 1 ? group.pins[0].title : "\(group.pins.count)곳", coordinate: group.pins[0].coordinate.location) {
-                    Button { opened = group } label: { PinView(group: group) }
+                    Button { tap(group) } label: { PinView(group: group, isSelected: group.pins.contains { $0.id == selected }) }
                 }
             }
             ForEach(nearby) { museum in
@@ -61,12 +40,15 @@ struct MapScreen: View {
             }
         }
         .mapStyle(.standard(elevation: .realistic)) // 멀리서 보면 지구본이 됩니다.
-        .onChange(of: pins.map(\.id), initial: true) { position = everything } // 새로 등록하면 다시 모두 보이게
-        .safeAreaInset(edge: .bottom) { if !pins.isEmpty { overview } }
+        .onAppear(perform: reload)
+        .onChange(of: [places.count, artworks.count]) { reload() }
+        .onChange(of: mode) { selected = nil; reload() }
+        .safeAreaInset(edge: .bottom) { if !pins.isEmpty { PlaceStrip(pins: pins, selected: selected, showAll: showEverything, go: go) } }
+        .task { await demo() }
         .onMapCameraChange(frequency: .onEnd) { region = $0.region }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 8) {
-                Picker("묶는 기준", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                Picker("묶는 기준", selection: $mode) { ForEach(MapMode.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
                 HStack {
                     Button("이 지역 미술관 찾기", systemImage: "magnifyingglass") { Task { await searchHere() } }.disabled(isSearching || region == nil)
                     Button("내 위치", systemImage: "location") { goToMe() }
@@ -77,7 +59,7 @@ struct MapScreen: View {
             }
             .padding(10).background(.regularMaterial)
         }
-        .sheet(item: $opened) { PinSheet(pins: $0.pins) }
+        .sheet(item: $opened, onDismiss: reload) { PinSheet(group: $0, mode: mode) }
     }
 
     /// 등록한 곳이 모두 보이는 카메라. 여러 대륙이면 지구본으로 물러나서 보여 줍니다.
@@ -92,42 +74,41 @@ struct MapScreen: View {
                                                                                              longitudeDelta: max(span.longitudeDelta * 1.6, 0.02))))
     }
 
-    private var countries: [(name: String, pins: [Pin])] {
-        Dictionary(grouping: pins) { $0.place.country }.map { ($0.key.isEmpty ? "나라 미정" : $0.key, $0.value) }.sorted { $0.pins.count > $1.pins.count }
+    /// 핀을 새로 만들고, 다녀온 곳이 늘거나 줄었을 때만 지도를 다시 맞춥니다.
+    private func reload() {
+        let before = Set(pins.map(\.placeID))
+        pins = Pin.make(places, by: mode)
+        if before != Set(pins.map(\.placeID)) { selected = nil; position = everything }
     }
 
-    private func showEverything() { withAnimation { position = everything } }
+    private func showEverything() {
+        selected = nil
+        move(to: everything, isFar: true)
+    }
 
-    /// 등록한 곳을 한눈에: 나라가 여럿이면 나라별 작은 지도, 하나면 장소 이름을 나란히 보여 줍니다.
-    private var overview: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 10) {
-                Button(action: showEverything) { Label("모두 보기", systemImage: "globe.asia.australia") }.buttonStyle(.borderedProminent)
-                if countries.count > 1 {
-                    ForEach(countries, id: \.name) { country in
-                        Button { withAnimation { position = camera(for: country.pins) } } label: {
-                            VStack(spacing: 3) {
-                                Map(initialPosition: camera(for: country.pins), interactionModes: []) {
-                                    ForEach(country.pins) { Marker("", coordinate: $0.coordinate.location).tint(Theme.accent) }
-                                }
-                                .mapControlVisibility(.hidden).allowsHitTesting(false)
-                                .frame(width: 128, height: 84).clipShape(.rect(cornerRadius: 8))
-                                Text("\(country.name) \(Set(country.pins.map(\.place.uuid)).count)곳").font(.caption.bold())
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } else {
-                    ForEach(pins) { pin in
-                        Button("\(pin.title) \(pin.artworks.count)") { withAnimation { position = camera(for: [pin]) } }.buttonStyle(.bordered).tint(.primary)
-                    }
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-        }
-        .scrollIndicators(.hidden)
-        .frame(height: countries.count > 1 ? 124 : 52)
-        .background(.regularMaterial)
+    /// 아래 목록에서 고른 곳으로 옮깁니다.
+    private func go(to pin: Pin) {
+        selected = pin.id
+        let camera = MapCameraPosition.camera(MapCamera(centerCoordinate: pin.coordinate.location, distance: 1500))
+        // 먼 곳까지 날아가는 동안에는 지도를 계속 새로 받느라 느립니다. 가까울 때만 부드럽게 움직입니다.
+        let isNear = region.map { Coordinate(latitude: $0.center.latitude, longitude: $0.center.longitude).meters(to: pin.coordinate) < 30_000 && $0.span.longitudeDelta < 1 } ?? false
+        move(to: camera, isFar: !isNear)
+    }
+
+    private func move(to camera: MapCameraPosition, isFar: Bool) {
+        if isFar { position = camera } else { withAnimation(.easeInOut(duration: 0.6)) { position = camera } }
+    }
+
+    /// 여러 곳이 합쳐진 핀은 그곳들이 나뉘어 보이게 다가가고, 한 곳이면 작품을 엽니다.
+    private func tap(_ group: PinGroup) {
+        if group.isSpread { move(to: camera(for: group.pins), isFar: false) } else { selected = group.pins[0].id; opened = group }
+    }
+
+    /// 화면 확인용: 마지막 장소를 누른 것처럼 옮겨 봅니다.
+    private func demo() async {
+        guard DemoData.opensMapPlace else { return }
+        try? await Task.sleep(for: .seconds(3))
+        if let last = pins.last { go(to: last) }
     }
 
     private var missingText: String? {
@@ -160,43 +141,4 @@ private final class LocationPermission {
     private let manager = CLLocationManager()
     var isDenied: Bool { [.denied, .restricted].contains(manager.authorizationStatus) }
     func request() { if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() } }
-}
-
-private struct PinView: View {
-    let group: PinGroup
-    var body: some View {
-        let artworks = group.pins.flatMap(\.artworks)
-        SquarePreview(data: artworks.lazy.compactMap { $0.cover?.preview }.first).frame(width: 48)
-            .clipShape(.rect(cornerRadius: 5)).padding(3).background(.white, in: .rect(cornerRadius: 8)).shadow(radius: 3)
-            .overlay(alignment: .topTrailing) {
-                Text("\(artworks.count)").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Color(red: 0.12, green: 0.35, blue: 0.31), in: .capsule).offset(x: 8, y: -8)
-            }
-            .accessibilityLabel("\(group.pins.map(\.title).joined(separator: ", ")), 작품 \(artworks.count)점")
-    }
-}
-
-private struct PinSheet: View {
-    let pins: [Pin]
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    ForEach(pins) { pin in
-                        VStack(alignment: .leading, spacing: 10) {
-                            if let show = pin.exhibition { NavigationLink(pin.title, value: Route.exhibition(show)).font(.headline) } else { NavigationLink(pin.title, value: Route.place(pin.place)).font(.headline) }
-                            Text([pin.exhibition == nil ? "" : pin.place.name, pin.place.cityLine, pin.exhibition?.period ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
-                            ArtworkGrid(artworks: pin.artworks)
-                        }
-                    }
-                }
-                .padding()
-            }
-            .toolbar { Button("닫기") { dismiss() } }
-            .galleryDestinations()
-        }
-        .presentationDetents([.medium, .large])
-    }
 }
