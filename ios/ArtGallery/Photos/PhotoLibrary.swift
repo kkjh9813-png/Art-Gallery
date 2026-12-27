@@ -56,8 +56,14 @@ enum AssetLoader {
 
     /// - Parameter network: true면 iCloud에만 있는 원본을 이 아이폰으로 내려받습니다.
     static func image(for asset: PHAsset, maxPixels: CGFloat, network: Bool) async -> UIImage? {
+        if let image = await request(asset, maxPixels, .highQualityFormat, network) { return image }
+        // 원본이 iCloud에만 있으면 아이폰에 남아 있는 작은 사진이라도 씁니다.
+        return await request(asset, maxPixels, .fastFormat, false)
+    }
+
+    private static func request(_ asset: PHAsset, _ maxPixels: CGFloat, _ mode: PHImageRequestOptionsDeliveryMode, _ network: Bool) async -> UIImage? {
         let options = PHImageRequestOptions()
-        options.deliveryMode = .highQualityFormat // 결과가 정확히 한 번만 옵니다.
+        options.deliveryMode = mode // 두 방식 모두 결과가 정확히 한 번만 옵니다.
         options.resizeMode = .fast
         options.isNetworkAccessAllowed = network
         return await withCheckedContinuation { continuation in

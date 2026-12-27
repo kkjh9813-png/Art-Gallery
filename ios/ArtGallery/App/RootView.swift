@@ -10,6 +10,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var phase
     @AppStorage(SettingKey.autoScan) private var autoScan = true
+    @State private var hasRelinked = false
     @State private var tab = DemoData.startTab
 
     var body: some View {
@@ -25,13 +26,20 @@ struct RootView: View {
             library.refresh()
             await update()
         }
-        .onChange(of: library.revision) { Task { await update() } }
+        .task(id: library.revision) {
+            guard library.revision > 0 else { return }
+            try? await Task.sleep(for: .seconds(2)) // 사진이 여러 장 바뀔 때 한 번만 확인합니다.
+            if !Task.isCancelled { await update() }
+        }
     }
 
     private func update() async {
         guard library.canRead else { return }
-        let container = context.container
-        _ = try? await Task.detached(priority: .utility) { try await PhotoRelinker(modelContainer: container).run() }.value
+        if !hasRelinked { // 끊긴 사진 연결은 앱을 켤 때 한 번이면 충분합니다.
+            hasRelinked = true
+            let container = context.container
+            _ = try? await Task.detached(priority: .utility) { try await PhotoRelinker(modelContainer: container).run() }.value
+        }
         if autoScan { scanner.start() } else { await scanner.refreshSuggestions() }
     }
 }
