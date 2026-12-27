@@ -133,6 +133,20 @@ final class AppTests: XCTestCase {
         XCTAssertFalse(saved[0].about.isEmpty)
     }
 
+    /// 가상 아이폰의 Vision은 어떤 그림이든 같은 특징을 돌려줘서 비교할 수 없습니다. 그래서 8×8로 줄인 색을 특징으로 씁니다.
+    /// 실제 Vision의 정확도는 맥에서 tools/artindex/evaluate.swift로 잽니다.
+    private nonisolated static func colors(of image: CGImage) -> [Float]? {
+        let count = 8 * 8 * 4
+        guard let area = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        area.interpolationQuality = .high
+        area.draw(image, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        guard let drawn = area.data?.bindMemory(to: UInt8.self, capacity: count) else { return nil }
+        let values = (0..<count).filter { $0 % 4 != 3 }.map { Float(drawn[$0]) - 128 }
+        let size = values.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        return size > 0 ? values.map { $0 / size } : nil
+    }
+
     /// 인터넷 대신 정해 둔 답을 돌려주며 목록 → 그림 → 비교 → 세부 정보 순서를 확인합니다.
     func testCatalogFindsPhotographedPainting() async throws {
         func painting(_ seed: Int) -> UIImage {
@@ -155,7 +169,7 @@ final class AppTests: XCTestCase {
             }
             return Data(#"{"results":{"bindings":[{"i":{"value":"http://w/entity/Q2"},"ko":{"value":"네모"}},{"i":{"value":"http://w/entity/Q1"},"ko":{"value":"동그라미"}}]}}"#.utf8)
         }
-        let catalog = ArtworkCatalog(folder: folder, famous: [], fetch: fetch)
+        let catalog = ArtworkCatalog(folder: folder, famous: [], fetch: fetch, describe: { Self.colors(of: $0) })
         // 직접 등록한 장소라면 위치를 보내지 않는다
         await catalog.prepare(near: Coordinate(latitude: 1, longitude: 1))
         let nothing = await catalog.identify(images["A.jpg"]!)
@@ -166,15 +180,6 @@ final class AppTests: XCTestCase {
             UIColor.lightGray.setFill(); area.fill(CGRect(x: 0, y: 0, width: 900, height: 700))
             painting(1).draw(in: CGRect(x: 200, y: 150, width: 500, height: 375))
         }.jpegData(compressionQuality: 0.8)!
-        // 틀렸을 때 까닭을 알 수 있게 비교한 값을 남깁니다.
-        let shot = UIImage(data: photo)!.cgImage!
-        let queries = ArtworkMatcher.queryVectors(of: shot)
-        for name in ["A.jpg", "B.jpg"] {
-            let image = UIImage(data: images[name]!)!.cgImage!
-            let vector = try ArtworkMatcher.vector(of: image), again = try ArtworkMatcher.vector(of: image)
-            print("MATCH \(name) \(image.width)x\(image.height) 길이 \(vector?.count ?? -1) 크기 \(vector.map { ArtworkMatcher.distance($0, $0.map { _ in 0 }) } ?? -1) 앞 \(vector?.prefix(4).map { $0 } ?? [])",
-                  "되풀이 차이 \(ArtworkMatcher.distance(vector ?? [], again ?? []))", "질문 \(shot.width)x\(shot.height) 자른 수 \(queries.count - 1) 거리 \(queries.map { ArtworkMatcher.distance($0, vector ?? []) })")
-        }
         let found = await catalog.identify(photo)
         XCTAssertEqual(found.candidates.first?.title, "동그라미")
 
@@ -182,7 +187,7 @@ final class AppTests: XCTestCase {
         let reopened = ArtworkCatalog(folder: folder, famous: [], fetch: { url in
             guard url.host() == "query.wikidata.org" else { throw URLError(.notConnectedToInternet) }
             return try await fetch(url)
-        })
+        }, describe: { Self.colors(of: $0) })
         let again = await reopened.identify(photo)
         XCTAssertEqual(again.candidates.first?.id, "Q1")
 

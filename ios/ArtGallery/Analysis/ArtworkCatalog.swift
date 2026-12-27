@@ -25,14 +25,17 @@ actor ArtworkCatalog {
 
     private let store: CatalogStore
     private let fetch: Fetch
+    private let describe: ArtworkMatcher.Describe
     private let famous: [CatalogEntry]
     private var vectors: [String: ArtworkMatcher.Vector]?
     private var details: [String: CatalogWork] = [:]
     private var clearCount = 0
 
-    init(folder: URL = URL.cachesDirectory.appending(path: "ArtworkCatalog"), famous: [CatalogEntry]? = nil, fetch: @escaping Fetch = { try await WebClient.get($0) }) {
+    init(folder: URL = URL.cachesDirectory.appending(path: "ArtworkCatalog"), famous: [CatalogEntry]? = nil, fetch: @escaping Fetch = { try await WebClient.get($0) },
+         describe: @escaping ArtworkMatcher.Describe = { try ArtworkMatcher.vector(of: $0) }) {
         store = CatalogStore(folder: folder)
         self.fetch = fetch
+        self.describe = describe
         self.famous = famous ?? Bundle.main.url(forResource: "FamousWorks", withExtension: "json")
             .flatMap { try? JSONDecoder().decode([CatalogEntry].self, from: Data(contentsOf: $0)) } ?? []
     }
@@ -69,9 +72,9 @@ actor ArtworkCatalog {
         await withTaskGroup(of: (String, ArtworkMatcher.Vector?).self) { group in
             func add() {
                 guard next < missing.endIndex, failures < 12, !isStopped else { return } // 인터넷이 끊겼거나 제한에 걸리면 그만둡니다.
-                let entry = missing[next], fetch = fetch
+                let entry = missing[next], fetch = fetch, describe = describe
                 next += 1
-                group.addTask { (entry.id, await Self.vector(of: entry, fetch: fetch)) }
+                group.addTask { (entry.id, await Self.vector(of: entry, fetch: fetch, describe: describe)) }
             }
             for _ in 0..<4 { add() }
             for await (id, vector) in group {
@@ -86,10 +89,10 @@ actor ArtworkCatalog {
         if started == clearCount { store.save(vectors ?? [:]) }
     }
 
-    private static func vector(of entry: CatalogEntry, fetch: Fetch) async -> ArtworkMatcher.Vector? {
+    private static func vector(of entry: CatalogEntry, fetch: Fetch, describe: ArtworkMatcher.Describe) async -> ArtworkMatcher.Vector? {
         let hash = Insecure.MD5.hash(data: Data(entry.file.replacingOccurrences(of: " ", with: "_").utf8)).map { String(format: "%02x", $0) }.joined()
         guard let url = Wikidata.thumbnailURL(file: entry.file, md5: hash), let data = try? await fetch(url), let image = UIImage(data: data)?.cgImage else { return nil }
-        return try? ArtworkMatcher.vector(of: image)
+        return try? describe(image)
     }
 
     private func collection(near point: Coordinate?) async -> [CatalogEntry] {
@@ -107,7 +110,7 @@ actor ArtworkCatalog {
         guard Self.isOn else { return Found() }
         if vectors == nil { vectors = store.vectors() }
         guard let vectors, !vectors.isEmpty, let image = UIImage(data: preview)?.cgImage else { return Found() }
-        let queries = ArtworkMatcher.queryVectors(of: image)
+        let queries = ArtworkMatcher.queryVectors(of: image, describe: describe)
         let near = vectors.map { (id: $0.key, distance: ArtworkMatcher.distance(queries, to: $0.value)) }.sorted { $0.distance < $1.distance }.prefix(4)
             .filter { $0.distance < Self.looseLimit }
         guard !near.isEmpty else { return Found() }

@@ -4,6 +4,7 @@ import Vision
 
 enum ArtworkMatcher {
     typealias Vector = [Float]
+    typealias Describe = @Sendable (CGImage) throws -> Vector?
 
     /// 도감 그림 한 장의 특징
     static func vector(of image: CGImage) throws -> Vector? {
@@ -18,8 +19,8 @@ enum ArtworkMatcher {
     }
 
     /// 전시장에서 찍은 사진의 특징. 벽과 액자를 덜어 낸 모습도 함께 봅니다.
-    static func queryVectors(of image: CGImage) -> [Vector] {
-        ([image] + crops(of: image)).compactMap { try? vector(of: $0) }
+    static func queryVectors(of image: CGImage, describe: Describe = { try vector(of: $0) }) -> [Vector] {
+        ([image] + crops(of: image)).compactMap { try? describe($0) }
     }
 
     static func distance(_ a: Vector, _ b: Vector) -> Float {
