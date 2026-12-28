@@ -29,7 +29,7 @@ struct DiscoverView: View {
                 picked = []
             }
             .sheet(item: $review) { DraftReviewView(request: $0) }
-            .onAppear { if let drafts = DemoData.reviewDrafts, review == nil { review = ReviewRequest(source: .ready(drafts)) } }
+            .onAppear { if let drafts = DemoData.reviewDrafts, review == nil { review = ReviewRequest(source: .ready(drafts)) }; if let groups = DemoData.reviewGroups, review == nil { review = ReviewRequest(source: .prepared(groups)) } }
         }
     }
 

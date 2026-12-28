@@ -8,6 +8,8 @@ struct Visit: Identifiable {
     let title: String
     let place: Place?
     let artworks: [Artwork]
+    var show: Exhibition? { artworks[0].exhibition }
+    var kindName: String { show == nil ? "상설·그 밖" : "특별전" }
 
     /// 같은 날 + 같은 전시회(또는 장소)는 한 번의 방문입니다.
     static func group(_ artworks: [Artwork]) -> [Visit] {
@@ -67,7 +69,7 @@ struct VisitsView: View {
             Section(DateText.month(list[0].artworks[0].takenAt, timeZoneID: list[0].place?.timeZoneID)) {
                 ForEach(list) { visit in
                     NavigationLink(value: Route.visit(visit)) {
-                        card(visit.title, [DateText.day(visit.artworks[0].takenAt, timeZoneID: visit.place?.timeZoneID),
+                        card(visit.title, [visit.place == nil ? "" : visit.kindName, DateText.day(visit.artworks[0].takenAt, timeZoneID: visit.place?.timeZoneID),
                                            visit.place?.name == visit.title ? "" : visit.place?.name ?? "", visit.place?.cityLine ?? ""], visit.artworks, false)
                     }
                 }

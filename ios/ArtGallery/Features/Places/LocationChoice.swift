@@ -11,6 +11,8 @@ struct LocationChoice {
     var found: [FoundExhibition] = []
     /// 포스터·입장권에서 읽은 후보
     var posters: [PosterReading] = []
+    /// 이 장소에 등록해 둔 전시회 이름(묶음 이름 표시용)
+    var registeredTitles: [UUID: String] = [:]
     var title = ""
     var hasPeriod = false
     var start = Date()
@@ -66,6 +68,20 @@ struct LocationChoice {
         if let day = poster.end { end = calendarDay(day, from: utc, to: .current) }
     }
 
+    /// 상설 전시로 바꿉니다. 찾아 둔 전시회와 포스터는 다시 고를 수 있게 남깁니다.
+    mutating func makePermanent() {
+        show = .none
+        title = ""
+        hasPeriod = false
+    }
+
+    /// 특별전으로 바꿉니다. 등록한 전시회, 읽은 포스터, 찾은 전시회 순서로 먼저 골라 둡니다.
+    mutating func makeSpecial(registered: [Exhibition], on date: Date?) {
+        guard show == .none else { return }
+        let open = date.flatMap { exhibitionIndex(on: $0, periods: registered.map { ($0.startDate, $0.endDate) }, timeZoneID: museum?.timeZoneID) }
+        if let open { show = .existing(registered[open].uuid) } else if let poster = posters.first { use(poster) } else if let best = found.first { show = .found(best) } else { show = .new }
+    }
+
     /// 찍은 날 열리던 전시회를 찾아 목록에 넣습니다. 하나뿐이면 골라 둡니다.
     mutating func apply(_ result: (best: FoundExhibition?, all: [FoundExhibition])) {
         found = result.all
@@ -99,12 +115,16 @@ struct LocationSection: View {
                 }
             }
             if choice.museum != nil {
-                Picker("전시회", selection: $choice.show) {
-                    Text("상설·해당 없음").tag(LocationChoice.Show.none)
+                Picker("상설·특별전", selection: Binding(get: { choice.show != .none }, set: { if $0 { choice.makeSpecial(registered: shows, on: date) } else { choice.makePermanent() } })) {
+                    Text("상설·그 밖").tag(false)
+                    Text("특별전").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if choice.show != .none { Picker("전시회", selection: $choice.show) {
                     ForEach(shows) { Text($0.title).tag(LocationChoice.Show.existing($0.uuid)) }
                     ForEach(offered, id: \.self) { Text("\($0.title) (\($0.period))").tag(LocationChoice.Show.found($0)) }
                     Text("새 전시회 추가").tag(LocationChoice.Show.new)
-                }
+                } }
                 if choice.show == .new {
                     TextField("전시회 제목", text: $choice.title)
                     Toggle("전시 기간", isOn: $choice.hasPeriod)
@@ -146,8 +166,8 @@ struct LocationSection: View {
             let result = try await ExhibitionFinder().find(at: museum, on: date)
             guard choice.museum == museum else { return } // 찾는 사이 장소를 바꿨으면 버립니다.
             choice.apply(result)
-            message = result.all.isEmpty ? "이날 열린 전시회를 찾지 못했어요. 「새 전시회 추가」로 직접 적을 수 있어요."
-                : result.best != nil ? nil : "전시회 \(result.all.count)개를 찾았어요. 위 「전시회」에서 골라 주세요."
+            message = result.all.isEmpty ? "이날 열린 전시회를 찾지 못했어요. 「특별전」을 골라 직접 적을 수 있어요."
+                : result.best != nil ? nil : "전시회 \(result.all.count)개를 찾았어요. 「특별전」을 누르고 「전시회」에서 골라 주세요."
         } catch { message = ExhibitionFinder.explain(error) }
     }
 }

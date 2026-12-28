@@ -8,6 +8,8 @@ public struct FoundExhibition: Hashable, Sendable {
     public var end: Date
     public var place: String
     public var coordinate: Coordinate?
+    /// 위키데이터 번호. 다른 자료에서 찾았으면 빈칸
+    public var id = ""
 
     public init(title: String, start: Date, end: Date, place: String, coordinate: Coordinate? = nil) {
         self.title = title
@@ -40,7 +42,7 @@ public enum ExhibitionListing {
         return (isSure ? sure[0] : nil, all)
     }
 
-    static func sameName(_ a: String, _ b: String) -> Bool {
+    public static func sameName(_ a: String, _ b: String) -> Bool {
         func plain(_ text: String) -> String {
             text.replacingOccurrences(of: #"\([^)]*\)"#, with: "", options: .regularExpression).filter { !$0.isWhitespace }.lowercased()
         }

@@ -24,6 +24,9 @@
 | 포스터·입장권에서 전시회 이름 읽기 | `ArtGallery/Exhibitions/PosterReader.swift`, `GalleryCore/…/PosterText.swift` |
 | 이미지 분석을 한 번에 하나씩 하기 | `ArtGallery/Analysis/VisionQueue.swift` |
 | 읽은 전시회로 같은 날 사진 묶기 | `ArtGallery/Exhibitions/VisitGrouping.swift` |
+| 상설 전시와 특별전 나누기 | 규칙: `GalleryCore/…/VisitSplit.swift`, 묶음에 적용: `ArtGallery/Exhibitions/VisitDivider.swift`, 저장한 기록 다시 나누기: `ArtGallery/Features/Visits/VisitSplitView.swift` |
+| 작품 고르기 / 고르기 전 확인 | `ArtGallery/Features/Artwork/WorkFinderView.swift` / `WorkConfirmView.swift` (바꾸는 규칙: `Models.swift`의 `replace`) |
+| 작품 제목 "원어 (한국어)" | `GalleryCore/…/CatalogWork.swift`의 `fullTitle`, `Wikidata.swift`의 `originalTitle`, 예전 제목 바꾸기: `ArtGallery/Explain/TitleUpdater.swift` |
 | 앱 아이콘 | `tools/icon/icon.svg` |
 | 사진 보관함·권한·원본 재연결 | `ArtGallery/Photos/` |
 | 저장하는 자료, iCloud 동기화 스위치 | `ArtGallery/Models/` |

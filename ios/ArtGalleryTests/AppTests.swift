@@ -385,6 +385,98 @@ final class AppTests: XCTestCase {
     }
 
     /// 실제 사진 보관함으로 확인: 찾기 → 다시 찾아도 재분석 없음 → 주소가 끊긴 사진 다시 연결
+    /// 오르세 상설과 르누아르 특별전을 같은 날 본 경우
+    func testSameDayVisitIsSplitByPaintings() async throws {
+        let orsay = try XCTUnwrap(MuseumDirectory.all.first { $0.name == "오르세 미술관" })
+        let day = Date(timeIntervalSince1970: 1_780_000_000)
+        func photo(_ minutes: Double, _ id: String, _ kind: PhotoKind = .art, _ work: CatalogWork? = nil) -> DraftPhoto {
+            var item = DraftPhoto(assetID: id, takenAt: day.addingTimeInterval(minutes * 60), width: 800, height: 600, kind: kind, preview: plainImage())
+            item.chosen = work
+            return item
+        }
+        var renoir = CatalogWork(id: "Q10", title: "그네", originalTitle: "La Balançoire", artist: "오귀스트 르누아르", year: "1876년")
+        renoir.artistOriginal = "Pierre-Auguste Renoir"
+        let gogh = CatalogWork(id: "Q11", title: "자화상", artist: "빈센트 반 고흐", year: "1889년")
+        var location = LocationChoice(museum: orsay)
+        location.found = [FoundExhibition(title: "Renoir et l'amour", start: day.addingTimeInterval(-86_400 * 9), end: day.addingTimeInterval(86_400 * 9), place: orsay.name)]
+        location.show = .found(location.found[0]) // 그날 열린 전시회가 하나뿐이라 모두 특별전으로 묶이던 상황
+        let label = photo(41, "l", .label)
+        let group = DraftGroup(location: location, drafts: [photo(0, "a", .art, renoir), photo(2, "b"), photo(40, "c", .art, gogh), label, photo(43, "d")])
+        let options = ShowOption.all(in: location, registered: [], on: day)
+        let clues = ShowClues(museum: orsay, owned: ["Q10", "Q11"])
+        var made = DraftGroups.divide(group, options: options, clues: clues, texts: [label.id: "Vincent van Gogh\n1889"])
+        XCTAssertEqual(made.map { $0.drafts.compactMap(\.assetID) }, [["a", "b"], ["c", "l", "d"]])
+        XCTAssertEqual(made.map(\.kindName), ["Renoir et l'amour", "상설"])
+        XCTAssertEqual(made.flatMap { $0.drafts.map(\.needsCheck) }, [false, true, false, false, true])
+
+        // 특별전에 갔다는 단서가 없으면 그날 열렸다는 이유만으로 특별전이 되지 않는다
+        let plain = DraftGroups.divide(DraftGroup(location: location, drafts: [photo(0, "c", .art, gogh)]), options: options, clues: clues)
+        XCTAssertEqual(plain.map(\.kindName), ["상설"])
+
+        // 여러 장을 한꺼번에 옮긴다
+        DraftGroups.move(&made, photos: Set(made[1].drafts.suffix(2).map(\.id)), to: made[0].id)
+        XCTAssertEqual(made.map { $0.drafts.compactMap(\.assetID) }, [["a", "b", "l", "d"], ["c"]])
+        XCTAssertFalse(made[0].drafts.last!.needsCheck)
+
+        // 상설 ↔ 특별전 단추
+        made[1].location.makeSpecial(registered: [], on: day)
+        XCTAssertEqual(made[1].kindName, "Renoir et l'amour")
+    }
+
+    func testSavedVisitCanBeSplitAgain() async throws {
+        let place = Place(try XCTUnwrap(MuseumDirectory.all.first { $0.name == "오르세 미술관" }))
+        let show = Exhibition(title: "르누아르 특별전", startDate: nil, endDate: nil, place: place)
+        context.insert(place)
+        context.insert(show)
+        let day = Date(timeIntervalSince1970: 1_780_000_000)
+        for (index, artist) in ["오귀스트 르누아르", "빈센트 반 고흐", "에드가 드가"].enumerated() {
+            let artwork = Artwork(takenAt: day.addingTimeInterval(Double(index) * 600), place: place, exhibition: index == 2 ? nil : show)
+            context.insert(artwork)
+            artwork.artist = artist
+        }
+        let offline = ArtworkCatalog(folder: URL.temporaryDirectory.appending(path: UUID().uuidString), famous: [], fetch: { _ in throw URLError(.notConnectedToInternet) })
+        var rows = await SavedSplit.propose(for: show, catalog: offline) { _, _ in }
+        XCTAssertEqual(rows.map(\.isSpecial), [true, false, false])
+        SavedSplit.apply(rows, to: show)
+        XCTAssertEqual(show.artworks?.map(\.artist), ["오귀스트 르누아르"])
+        rows[1].choose(true)
+        SavedSplit.apply(rows, to: show)
+        XCTAssertEqual(show.artworks?.count, 2)
+    }
+
+    func testConfirmedWorkReplacesAutomaticText() async throws {
+        let artwork = Artwork(takenAt: nil, place: nil, exhibition: nil)
+        context.insert(artwork)
+        artwork.fillEmpty(from: CatalogWork(id: "Q1", title: "수련", originalTitle: "Nymphéas", artist: "클로드 모네", year: "1906년", medium: "캔버스에 유채"))
+        XCTAssertEqual(artwork.title, "Nymphéas (수련)")
+        artwork.note = "좋았다"
+        let swing = CatalogWork(id: "Q2", title: "그네", originalTitle: "La Balançoire", artist: "오귀스트 르누아르", year: "1876년")
+        artwork.replace(with: swing)
+        XCTAssertEqual([artwork.title, artwork.artist, artwork.year, artwork.medium, artwork.catalogID, artwork.note], ["La Balançoire (그네)", "오귀스트 르누아르", "1876년", "", "Q2", "좋았다"])
+        XCTAssertTrue(artwork.about.contains("르누아르"))
+        artwork.about = "내가 쓴 설명"
+        artwork.labelText = "Claude Monet (1840-1926)\nWater Lilies\n1916\nOil on canvas"
+        artwork.forgetWork()
+        XCTAssertEqual(artwork.about, "내가 쓴 설명")
+        XCTAssertEqual(artwork.catalogID, "")
+        XCTAssertTrue(artwork.artist.contains("Monet"), "명판에서 읽은 것은 남는다")
+    }
+
+    func testOldTitlesAreReordered() async throws {
+        let answer = Data(#"{"results":{"bindings":[{"i":{"value":"http://w/entity/Q1"},"ko":{"value":"발코니"},"en":{"value":"The Balcony"},"labels":{"value":"en:The Balcony\nfr:Le Balcon"},"spoken":{"value":"fr"}}]}}"#.utf8)
+        let catalog = ArtworkCatalog(folder: URL.temporaryDirectory.appending(path: UUID().uuidString), famous: [], fetch: { _ in answer })
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let works = ["발코니 (The Balcony)", "내가 고친 제목"].map { title in
+            let artwork = Artwork(takenAt: nil, place: nil, exhibition: nil)
+            context.insert(artwork)
+            artwork.title = title
+            artwork.catalogID = "Q1"
+            return artwork
+        }
+        await TitleUpdater.run(in: context, catalog: catalog, defaults: defaults)
+        XCTAssertEqual(works.map(\.title), ["Le Balcon (발코니)", "내가 고친 제목"])
+    }
+
     func testRealLibraryScanAndRelink() async throws {
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { throw XCTSkip("사진 접근 권한이 없는 시뮬레이터") }
         let museum = MuseumDirectory.all[0]

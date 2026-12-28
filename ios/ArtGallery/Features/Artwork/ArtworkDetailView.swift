@@ -10,12 +10,13 @@ struct ArtworkDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected: UUID?
     @State private var sheet: Sheet?
+    @State private var startWork: CatalogWork?
     @State private var isDeleting = false
     @Environment(ArtworkWriter.self) private var writer
     private var isWriting: Bool { writer.current == artwork.uuid }
     @State private var message: String?
 
-    private enum Sheet: String, Identifiable { case edit, wiki, zoom, photo; var id: String { rawValue } }
+    private enum Sheet: String, Identifiable { case edit, wiki, zoom, photo, finder; var id: String { rawValue } }
     private var current: ArtPhoto? { artwork.sortedPhotos.first { $0.uuid == selected } ?? artwork.cover }
 
     var body: some View {
@@ -37,6 +38,7 @@ struct ArtworkDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 FavoriteButton(isOn: $artwork.isFavorite)
                 Menu {
+                    Button("작품 확인·바꾸기", systemImage: "photo.artframe") { openFinder() }
                     Button("정보 수정", systemImage: "pencil") { sheet = .edit }
                     Button("위키백과에서 배경 찾기", systemImage: "book") { sheet = .wiki }
                     if current?.kind == .label { Button("명판 다시 읽기", systemImage: "text.viewfinder") { Task { await readLabels() } } }
@@ -51,6 +53,9 @@ struct ArtworkDetailView: View {
             case .edit: ArtworkEditView(artwork: artwork)
             case .wiki: WikipediaView(artwork: artwork)
             case .zoom: if let current { ZoomView(photo: current) }
+            case .finder:
+                WorkFinderView(preview: artwork.cover?.preview, near: artwork.place?.coordinate, candidates: writer.guesses[artwork.uuid] ?? [], currentID: artwork.catalogID,
+                               query: artwork.catalogID.isEmpty ? artwork.artist : "", start: startWork) { writer.choose($0, for: artwork) } onClear: { artwork.forgetWork(); try? context.save() }
             case .photo: if let current { PhotoManageView(photo: current) }
             }
         }
@@ -98,6 +103,7 @@ struct ArtworkDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(artwork.displayTitle).font(.title2.bold()).textSelection(.enabled)
                 if !artwork.artist.isEmpty { Text(artwork.artist) }
+                Button(artwork.catalogID.isEmpty ? "작품 찾기" : "작품 확인·바꾸기") { openFinder() }.font(.subheadline).padding(.top, 4)
             }
             Divider()
             Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 6) {
@@ -130,19 +136,23 @@ struct ArtworkDetailView: View {
     @ViewBuilder private var stories: some View {
         if isWriting {
             HStack(spacing: 10) { ProgressView(); Text("작품을 살펴보고 설명을 쓰고 있어요") }.foregroundStyle(.secondary)
-        } else if artwork.title.isEmpty || artwork.parts.isEmpty || OnDeviceWriter.isAvailable {
+        } else if artwork.catalogID.isEmpty || artwork.parts.isEmpty || OnDeviceWriter.isAvailable {
             Button { writer.enqueue([artwork], identify: true) } label: {
                 Label(artwork.title.isEmpty ? "어떤 작품인지 알아보기" : "설명 다시 쓰기", systemImage: "sparkles")
             }
             .buttonStyle(.bordered)
         }
-        if artwork.title.isEmpty, !isWriting, let guesses = writer.guesses[artwork.uuid] {
+        if !isWriting, writer.offline.contains(artwork.uuid) { Text("작품 정보를 받지 못했어요. 인터넷을 확인하고 잠시 뒤 다시 해 주세요.").font(.subheadline).foregroundStyle(.secondary) }
+        if artwork.catalogID.isEmpty, !isWriting, let guesses = writer.guesses[artwork.uuid], !guesses.isEmpty || artwork.title.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text(guesses.isEmpty ? "비슷한 작품을 찾지 못했어요. 명판을 찍어 추가하거나 제목을 직접 적어 주세요." : "혹시 이 작품인가요?").font(.subheadline).foregroundStyle(.secondary)
+                Text(guesses.isEmpty ? "비슷한 작품을 찾지 못했어요. 「작품 찾기」에서 더 넓게 찾거나 작가 이름으로 찾아보세요." : "혹시 이 작품인가요? 누르면 그림과 설명을 보여 드려요.").font(.subheadline).foregroundStyle(.secondary)
                 ForEach(guesses) { work in
-                    Button { writer.choose(work, for: artwork) } label: {
-                        VStack(alignment: .leading) { Text(work.title).bold(); if !work.caption.isEmpty { Text(work.caption).font(.caption) }; if work.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption) } }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { startWork = work; sheet = .finder } label: {
+                        HStack(spacing: 12) {
+                            WorkPicture(work: work, isLarge: false).frame(width: 56, height: 56).clipped()
+                            VStack(alignment: .leading) { Text(work.fullTitle).bold(); if !work.caption.isEmpty { Text(work.caption).font(.caption) }; if work.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption) } }
+                        }
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -196,6 +206,11 @@ struct ArtworkDetailView: View {
         ForEach(items, id: \.self) { item in
             HStack(alignment: .top, spacing: 10) { Rectangle().fill(Theme.accent).frame(width: 3); Text(item) }.fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func openFinder() {
+        startWork = nil
+        sheet = .finder
     }
 
     private func readLabels() async {

@@ -26,6 +26,7 @@ enum SettingKey {
     static let autoScan = "autoScan"
     static let isInstalled = "isInstalled"
     static let appLock = "appLock"
+    static let hasOriginalTitles = "hasOriginalTitles"
     static let lookUp = "lookUp"
     static let showExhibition = "showExhibition"
 }

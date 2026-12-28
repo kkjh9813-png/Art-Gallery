@@ -1,5 +1,5 @@
 // 어떤 작품인지 찾기: 미술관 소장품과 널리 알려진 그림의 작은 이미지를 내려받아 두고, 내 사진과 아이폰 안에서 비교합니다.
-// 내 사진은 밖으로 나가지 않습니다. 밖으로 보내는 것은 앱에 든 미술관의 위치와 작품 번호·제목뿐입니다.
+// 내 사진은 밖으로 나가지 않습니다. 밖으로 보내는 것은 앱에 든 미술관의 위치, 작품·작가·전시회 번호, 직접 적은 검색어뿐입니다.
 import CryptoKit
 import Foundation
 import GalleryCore
@@ -12,6 +12,15 @@ actor ArtworkCatalog {
         /// 확실할 때만 채웁니다.
         var best: CatalogWork?
         var candidates: [CatalogWork] = []
+        /// 비슷한 그림은 있는데 제목 등을 받지 못했을 때
+        var isMissingDetails = false
+    }
+
+    /// 그림끼리 비교한 결과 하나
+    struct Near: Sendable {
+        var id: String
+        var distance: Float
+        var isPart: Bool
     }
 
     typealias Fetch = @Sendable (URL) async throws -> Data
@@ -24,6 +33,7 @@ actor ArtworkCatalog {
     static let strictLimit: Float = 0.6
     static let gap: Float = 0.1        // 두 번째 후보와 이만큼은 벌어져야 믿음
     static let looseLimit: Float = 0.9 // 후보로 보여 줄 최대 거리
+    static let wideLimit: Float = 1.0  // "더 넓게 찾기"에서 보여 줄 최대 거리
 
     /// 그림을 받는 데 쓰는 최대 시간. 다 못 받으면 받은 것까지만 비교하고, 나머지는 다음에 이어서 받습니다.
     static let maxSeconds: TimeInterval = 180
@@ -33,7 +43,12 @@ actor ArtworkCatalog {
     private let describe: ArtworkMatcher.Describe
     private let famous: [CatalogEntry]
     private var known: [String: ArtworkMatcher.Work]?
-    private var details: [String: CatalogWork] = [:]
+    private var savedDetails: [String: CatalogWork]?
+    private var details: [String: CatalogWork] {
+        get { savedDetails ?? store.load("works") ?? [:] }
+        set { savedDetails = newValue }
+    }
+    private var pictures: [String: Data] = [:]
     private var clearCount = 0
 
     init(folder: URL = URL.cachesDirectory.appending(path: "ArtworkCatalog"), famous: [CatalogEntry]? = nil, fetch: @escaping Fetch = { try await WebClient.get($0) },
@@ -51,7 +66,8 @@ actor ArtworkCatalog {
     func clear() {
         clearCount += 1
         known = nil
-        details = [:]
+        savedDetails = nil
+        pictures = [:]
         store.clear()
     }
 
@@ -64,13 +80,18 @@ actor ArtworkCatalog {
     // MARK: 비교할 그림 준비
 
     /// 미술관 소장품 목록과 작은 그림을 준비합니다. 한 번 받은 것은 다시 받지 않습니다.
-    func prepare(near point: Coordinate?, progress: @MainActor @Sendable (Int, Int) -> Void = { _, _ in }) async {
+    /// - Parameters:
+    ///   - artists: 특별전 작가의 번호. 다른 곳에서 빌려 온 작품도 알아볼 수 있게 이 작가의 작품을 더 받습니다.
+    ///   - isWide: 덜 알려진 소장품과 널리 알려진 그림까지 받습니다.
+    func prepare(near point: Coordinate?, artists: [String] = [], isWide: Bool = false, progress: @MainActor @Sendable (Int, Int) -> Void = { _, _ in }) async {
         guard Self.isOn else { return }
         let started = clearCount
-        var wanted = await collection(near: Self.publicMuseum(near: point)?.coordinate)
+        let museum = Self.publicMuseum(near: point)?.coordinate
+        var wanted = await works(by: artists)
+        wanted += await collection(near: museum, isWide: isWide)
         guard started == clearCount else { return }
         // 소장품 자료가 적은 곳(기획전 위주의 전시장 등)은 널리 알려진 그림과도 비교합니다.
-        if wanted.count < 100 { wanted += famous }
+        if isWide || wanted.count < 100 { wanted += famous }
         if known == nil { known = store.works() }
         var seen = Set(known?.keys.map { $0 } ?? [])
         let missing = wanted.filter { seen.insert($0.id).inserted }
@@ -99,9 +120,9 @@ actor ArtworkCatalog {
         if started == clearCount { store.save(known ?? [:]) }
     }
 
-    private static func picture(_ file: String, fetch: Fetch) async -> Data? {
+    private static func picture(_ file: String, width: Int = 330, fetch: Fetch) async -> Data? {
         let hash = Insecure.MD5.hash(data: Data(file.replacingOccurrences(of: " ", with: "_").utf8)).map { String(format: "%02x", $0) }.joined()
-        guard let url = Wikidata.thumbnailURL(file: file, md5: hash) else { return nil }
+        guard let url = Wikidata.thumbnailURL(file: file, md5: hash, width: width) else { return nil }
         return try? await fetch(url)
     }
 
@@ -110,38 +131,88 @@ actor ArtworkCatalog {
         return try? await VisionQueue.run { try ArtworkMatcher.work(of: image, describe: describe) }
     }
 
+    /// 화면에 보여 줄 그림. 큰 그림이 없으면 작은 그림을 씁니다.
+    func picture(of work: CatalogWork, isLarge: Bool) async -> Data? {
+        guard Self.isOn, !work.image.isEmpty else { return nil }
+        let key = "\(isLarge)|\(work.image)"
+        if let saved = pictures[key] { return saved }
+        var data = isLarge ? await Self.picture(work.image, width: 960, fetch: fetch) : nil
+        if data == nil { data = await Self.picture(work.image, fetch: fetch) }
+        guard let data, UIImage(data: data) != nil else { return nil }
+        if pictures.count > 60 { pictures = [:] }
+        pictures[key] = data
+        return data
+    }
+
     /// 도감에 있는 이 작품의 전체 그림. 일부만 찍은 사진 옆에 보여 줍니다.
     func wholePicture(of id: String, near point: Coordinate?) async -> Data? {
         guard Self.isOn else { return nil }
+        if let work = await works([id]).first, let data = await picture(of: work, isLarge: false) { return data }
         let entries = await collection(near: Self.publicMuseum(near: point)?.coordinate) + famous
         guard let entry = entries.first(where: { $0.id == id }), let data = await Self.picture(entry.file, fetch: fetch), UIImage(data: data) != nil else { return nil }
         return data
     }
 
-    private func collection(near point: Coordinate?) async -> [CatalogEntry] {
-        guard let point, let url = Wikidata.collectionURL(near: point, limit: 500) else { return [] }
-        if let saved = store.collection(near: point) { return saved }
+    private func collection(near point: Coordinate?, isWide: Bool = false) async -> [CatalogEntry] {
+        guard let point else { return [] }
+        return await saved(CatalogStore.name(isWide ? "wide" : "museum", point), from: Wikidata.collectionURL(near: point, limit: isWide ? 1500 : 500), Wikidata.decodeCollection)
+    }
+
+    private func works(by artists: [String]) async -> [CatalogEntry] {
+        guard !artists.isEmpty else { return [] }
+        return await saved("artist_" + artists.sorted().joined(separator: "_"), from: Wikidata.worksURL(by: artists, limit: 250), Wikidata.decodeCollection)
+    }
+
+    /// 이 미술관 소장품의 작가들. 전시회 이름이 작가 이름인지 알아보는 데 씁니다.
+    func artists(near point: Coordinate?) async -> [CatalogArtist] {
+        guard Self.isOn, let point = Self.publicMuseum(near: point)?.coordinate else { return [] }
+        return await saved(CatalogStore.name("artists", point), from: Wikidata.artistsURL(near: point), Wikidata.decodeArtists)
+    }
+
+    /// 이 미술관 소장품으로 알려진 작품 번호
+    func owned(near point: Coordinate?) async -> Set<String> {
+        guard Self.isOn else { return [] }
+        return Set(await collection(near: Self.publicMuseum(near: point)?.coordinate).map(\.id))
+    }
+
+    /// 작품마다 이 전시회들 가운데 어디에 나왔는지
+    func shown(_ works: [String], in shows: [String]) async -> [String: Set<String>] {
+        guard Self.isOn, let url = Wikidata.shownURL(works, in: shows), let data = try? await fetch(url) else { return [:] }
+        return (try? Wikidata.decodeShown(data)) ?? [:]
+    }
+
+    /// 받아 둔 것이 있으면 그것을, 없으면 받아서 보관합니다.
+    private func saved<Item: Codable>(_ name: String, from url: URL?, _ decode: (Data) throws -> [Item]) async -> [Item] {
+        if let saved: [Item] = store.load(name) { return saved }
         let started = clearCount
-        guard let data = try? await fetch(url), started == clearCount, let entries = try? Wikidata.decodeCollection(data) else { return [] }
-        store.save(entries, near: point)
-        return entries
+        guard let url, let data = try? await fetch(url), started == clearCount, let items = try? decode(data) else { return [] }
+        store.save(items, as: name)
+        return items
     }
 
     // MARK: 찾기
 
-    func identify(_ preview: Data, strict: Bool = false) async -> Found {
-        guard Self.isOn else { return Found() }
+    func identify(_ preview: Data, strict: Bool = false, isWide: Bool = false) async -> Found {
+        await found(from: near(preview, isWide: isWide), strict: strict)
+    }
+
+    /// 비슷한 그림을 가까운 순서로. 제목 등은 found에서 가져옵니다(여러 장이면 works로 한꺼번에 받아 두면 빠릅니다).
+    func near(_ preview: Data, isWide: Bool = false) async -> [Near] {
+        guard Self.isOn else { return [] }
         if known == nil { known = store.works() }
-        guard let known, !known.isEmpty, let image = UIImage(data: preview)?.cgImage else { return Found() }
+        guard let known, !known.isEmpty, let image = UIImage(data: preview)?.cgImage else { return [] }
         let describe = describe
-        guard let queries = try? await VisionQueue.run({ ArtworkMatcher.queryVectors(of: image, describe: describe) }) else { return Found() }
-        let near = known.map { (id: $0.key, match: ArtworkMatcher.compare(queries, to: $0.value)) }.sorted { $0.match.distance < $1.match.distance }.prefix(4)
-            .filter { $0.match.distance < Self.looseLimit }
+        guard let queries = try? await VisionQueue.run({ ArtworkMatcher.queryVectors(of: image, describe: describe) }) else { return [] }
+        let all = known.map { (id: $0.key, match: ArtworkMatcher.compare(queries, to: $0.value)) }.sorted { $0.match.distance < $1.match.distance }
+        return all.prefix(isWide ? 10 : 4).filter { $0.match.distance < (isWide ? Self.wideLimit : Self.looseLimit) }.map { Near(id: $0.id, distance: $0.match.distance, isPart: $0.match.isPart) }
+    }
+
+    func found(from near: [Near], strict: Bool = false) async -> Found {
         guard !near.isEmpty else { return Found() }
-        let parts = Set(near.filter(\.match.isPart).map(\.id))
+        let parts = Set(near.filter(\.isPart).map(\.id))
         let works = await works(near.map(\.id)).map { work in var work = work; work.isPart = parts.contains(work.id); return work }
-        let isSure = confidentMatch(near.map(\.match.distance), limit: strict ? Self.strictLimit : Self.limit, gap: Self.gap)
-        return Found(best: isSure ? works.first { $0.id == near[0].id } : nil, candidates: works)
+        let isSure = confidentMatch(near.map(\.distance), limit: strict ? Self.strictLimit : Self.limit, gap: Self.gap)
+        return Found(best: isSure ? works.first { $0.id == near[0].id } : nil, candidates: works, isMissingDetails: works.isEmpty)
     }
 
     /// 그림에 그려진 것들의 이름
@@ -152,10 +223,23 @@ actor ArtworkCatalog {
 
     /// 번호로 제목·작가·연도 등을 가져옵니다(주어진 순서대로).
     func works(_ ids: [String]) async -> [CatalogWork] {
-        let missing = ids.filter { details[$0] == nil }
-        if let url = Wikidata.detailURL(missing), let data = try? await fetch(url), let works = try? Wikidata.decodeDetails(data) {
+        guard Self.isOn else { return [] }
+        if savedDetails == nil { savedDetails = details }
+        var seen = Set<String>()
+        let missing = ids.filter { details[$0] == nil && seen.insert($0).inserted }
+        let started = clearCount
+        for start in stride(from: 0, to: missing.count, by: 30) {
+            guard let url = Wikidata.detailURL(Array(missing[start..<min(start + 30, missing.count)])), let data = try? await fetch(url), started == clearCount,
+                  let works = try? Wikidata.decodeDetails(data) else { break }
             for work in works { details[work.id] = work }
+            store.save(details, as: "works")
         }
         return ids.compactMap { details[$0] }
+    }
+
+    /// 제목이나 작가 이름으로 찾습니다.
+    func search(_ text: String) async throws -> [CatalogWork] {
+        guard Self.isOn, let url = Wikidata.searchURL(text) else { return [] }
+        return await works(try Wikidata.decodeCollection(await fetch(url)).map(\.id))
     }
 }

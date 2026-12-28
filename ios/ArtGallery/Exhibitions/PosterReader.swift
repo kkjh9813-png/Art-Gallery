@@ -15,13 +15,21 @@ enum PosterReader {
 
     /// 사진마다 읽은 전시회. 전시 안내가 아닌 사진은 결과에 없습니다.
     static func read(_ drafts: [DraftPhoto], on date: Date?, at museum: Museum?, read: @escaping Read = { try VisionAnalyzer.readLines(in: $0) }) async -> [UUID: [PosterReading]] {
-        var found: [UUID: [PosterReading]] = [:]
+        readings(from: await lines(in: drafts, read: read), on: date, at: museum)
+    }
+
+    /// 사진마다 읽은 글. 명판과 상설 전시 안내판을 알아보는 데도 씁니다.
+    static func lines(in drafts: [DraftPhoto], read: @escaping Read = { try VisionAnalyzer.readLines(in: $0) }) async -> [UUID: [TextLine]] {
+        var found: [UUID: [TextLine]] = [:]
         for draft in drafts where !Task.isCancelled {
             guard let image = UIImage(data: draft.preview)?.cgImage, let lines = try? await VisionQueue.run({ try read(image) }) else { continue }
-            let readings = PosterText.read(lines, on: date, at: museum)
-            if !readings.isEmpty { found[draft.id] = readings }
+            found[draft.id] = lines
         }
         return found
+    }
+
+    static func readings(from lines: [UUID: [TextLine]], on date: Date?, at museum: Museum?) -> [UUID: [PosterReading]] {
+        lines.mapValues { PosterText.read($0, on: date, at: museum) }.filter { !$0.value.isEmpty }
     }
 }
 

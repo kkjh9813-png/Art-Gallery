@@ -66,6 +66,7 @@ struct ExhibitionDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isEditing = false
     @State private var isDeleting = false
+    @State private var isSplitting = false
 
     var body: some View {
         ScrollView {
@@ -74,6 +75,7 @@ struct ExhibitionDetailView: View {
                     if let place = exhibition.place { NavigationLink([place.name, place.cityLine].filter { !$0.isEmpty }.joined(separator: ", "), value: Route.place(place)) }
                     if !exhibition.period.isEmpty { Text(exhibition.period).foregroundStyle(.secondary) }
                 }
+                Button("상설 작품이 섞였나요? 나누기", systemImage: "rectangle.split.2x1") { isSplitting = true }.font(.subheadline)
                 ArtworkGrid(artworks: byDate(exhibition.artworks))
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding()
@@ -83,11 +85,13 @@ struct ExhibitionDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 FavoriteButton(isOn: $exhibition.isFavorite)
                 Menu {
+                    Button("상설·특별전 나누기", systemImage: "rectangle.split.2x1") { isSplitting = true }
                     Button("수정", systemImage: "pencil") { isEditing = true }
                     Button("삭제", systemImage: "trash", role: .destructive) { isDeleting = true }
                 } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("더 보기")
             }
         }
+        .sheet(isPresented: $isSplitting) { VisitSplitView(show: exhibition) }
         .sheet(isPresented: $isEditing) { ExhibitionEditView(exhibition: exhibition) }
         .confirmationDialog("이 전시회 정보를 지울까요?", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("삭제", role: .destructive) { context.delete(exhibition); try? context.save(); dismiss() }

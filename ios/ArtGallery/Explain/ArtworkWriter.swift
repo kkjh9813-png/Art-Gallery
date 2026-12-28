@@ -12,6 +12,8 @@ final class ArtworkWriter {
     private struct Job { let artwork: Artwork; var identify: Bool }
     private var queue: [Job] = []
     private var isIdentifying = false
+    /// 작품 정보를 받지 못해 나중에 다시 해야 하는 것
+    private(set) var offline: Set<UUID> = []
     /// 확신하지 못해 사용자에게 물어볼 후보. 빈 목록이면 비슷한 작품을 찾지 못했다는 뜻입니다.
     private(set) var guesses: [UUID: [CatalogWork]] = [:]
 
@@ -35,7 +37,7 @@ final class ArtworkWriter {
     /// 후보 중 하나를 고르면 정보를 채우고 설명을 씁니다.
     func choose(_ work: CatalogWork, for artwork: Artwork) {
         guesses[artwork.uuid] = nil
-        artwork.fillEmpty(from: work)
+        artwork.replace(with: work)
         try? artwork.modelContext?.save()
         enqueue([artwork])
     }
@@ -44,6 +46,7 @@ final class ArtworkWriter {
     func reset() {
         queue = []
         guesses = [:]
+        offline = []
     }
 
     private func run() async {
@@ -62,11 +65,15 @@ final class ArtworkWriter {
 
     private func fill(_ artwork: Artwork, identify: Bool) async {
         let preview = artwork.cover?.preview
-        if identify, artwork.catalogID.isEmpty, artwork.title.isEmpty, let preview {
+        if identify, artwork.catalogID.isEmpty, let preview {
             await ArtworkCatalog.shared.prepare(near: artwork.place?.coordinate)
             let found = await ArtworkCatalog.shared.identify(preview, strict: true)
             guard artwork.modelContext != nil else { return }
-            if let work = found.best { artwork.fillEmpty(from: work) } else { guesses[artwork.uuid] = found.candidates }
+            offline.remove(artwork.uuid)
+            if let work = found.best, artwork.title.isEmpty || work.isTitled(artwork.title) {
+                artwork.title = ""
+                artwork.fillEmpty(from: work)
+            } else if found.isMissingDetails { offline.insert(artwork.uuid) } else { guesses[artwork.uuid] = found.candidates }
         }
         if artwork.isPart, artwork.wholePicture == nil {
             let picture = await ArtworkCatalog.shared.wholePicture(of: artwork.catalogID, near: artwork.place?.coordinate)

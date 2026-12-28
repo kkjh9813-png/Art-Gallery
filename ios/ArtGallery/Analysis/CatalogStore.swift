@@ -7,17 +7,18 @@ struct CatalogStore: Sendable {
 
     // MARK: 미술관별 작품 목록
 
-    func collection(near point: Coordinate) -> [CatalogEntry]? {
-        (try? Data(contentsOf: file(point))).flatMap { try? JSONDecoder().decode([CatalogEntry].self, from: $0) }
+    /// 이름을 붙여 둔 목록(소장품, 작가, 작품 정보)
+    func load<Value: Decodable>(_ name: String) -> Value? {
+        (try? Data(contentsOf: folder.appending(path: name + ".json"))).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
     }
 
-    func save(_ entries: [CatalogEntry], near point: Coordinate) {
+    func save(_ value: some Encodable, as name: String) {
         makeFolder()
-        try? JSONEncoder().encode(entries).write(to: file(point))
+        try? JSONEncoder().encode(value).write(to: folder.appending(path: name + ".json"), options: .atomic)
     }
 
-    private func file(_ point: Coordinate) -> URL {
-        folder.appending(path: String(format: "museum_%.3f_%.3f.json", locale: Locale(identifier: "en_US_POSIX"), point.latitude, point.longitude))
+    static func name(_ kind: String, _ point: Coordinate) -> String {
+        String(format: "%@_%.3f_%.3f", locale: Locale(identifier: "en_US_POSIX"), kind, point.latitude, point.longitude)
     }
 
     // MARK: 그림 특징

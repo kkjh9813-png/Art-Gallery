@@ -5,6 +5,8 @@ import SwiftUI
 struct DraftRow<Move: View>: View {
     @Binding var draft: DraftPhoto
     let timeZoneID: String?
+    /// 작품 확인·바꾸기 화면을 엽니다.
+    let onFind: () -> Void
     @ViewBuilder let move: Move
 
     var body: some View {
@@ -12,11 +14,17 @@ struct DraftRow<Move: View>: View {
             HStack(spacing: 12) {
                 SquarePreview(data: draft.preview).frame(width: 76).opacity(draft.isIncluded ? 1 : 0.35)
                 VStack(alignment: .leading, spacing: 4) {
-                    if draft.kind == .art { workMenu }
+                    if draft.kind == .art { work }
                     Text(DateText.dayTime(draft.takenAt, timeZoneID: timeZoneID)).font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Toggle("넣기", isOn: $draft.isIncluded).labelsHidden()
+            }
+            if draft.needsCheck || !draft.reason.isEmpty {
+                HStack {
+                    SplitReason(reason: draft.reason, needsCheck: draft.needsCheck)
+                    if draft.needsCheck { Spacer(); Button("맞아요") { draft.needsCheck = false }.font(.caption.bold()) }
+                }
             }
             HStack {
                 Picker("종류", selection: $draft.kind) { ForEach(PhotoKind.allCases) { Text($0.name).tag($0) } }
@@ -27,22 +35,21 @@ struct DraftRow<Move: View>: View {
         .buttonStyle(.borderless)
     }
 
-    /// 도감에서 찾은 작품. 틀리면 다른 후보를 고르거나 비웁니다.
-    @ViewBuilder private var workMenu: some View {
-        if draft.candidates.isEmpty {
-            Text("작품 제목은 명판에서 읽어요").font(.caption).foregroundStyle(.secondary)
-        } else {
-            Menu {
-                ForEach(draft.candidates) { work in Button { draft.chosen = work } label: { Text(work.title); Text(work.isPart ? "그림의 일부 · " + work.caption : work.caption) } }
-                Button("여기에 없어요") { draft.chosen = nil }
-            } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(draft.chosen?.title ?? "비슷한 작품 \(draft.candidates.count)개 보기").font(.subheadline.bold())
-                    if let chosen = draft.chosen, !chosen.caption.isEmpty { Text(chosen.caption).font(.caption) }
-                    if draft.chosen?.isPart == true { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption).foregroundStyle(.secondary) }
+    /// 도감에서 찾은 작품. 누르면 그림과 설명을 보고 확인하거나 바꿉니다.
+    private var work: some View {
+        Button(action: onFind) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let chosen = draft.chosen {
+                    Text(chosen.fullTitle).font(.subheadline.bold())
+                    if !chosen.caption.isEmpty { Text(chosen.caption).font(.caption) }
+                    if chosen.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption).foregroundStyle(.secondary) }
+                    Text(draft.isConfirmed ? "확인했어요 · 바꾸기" : "자동으로 찾았어요 · 확인하기").font(.caption)
+                } else {
+                    Text(draft.candidates.isEmpty ? "작품 찾기" : "비슷한 작품 \(draft.candidates.count)개 보기").font(.subheadline.bold())
+                    Text(draft.isMissingDetails ? "작품 정보를 받지 못했어요. 눌러서 다시 찾아보세요." : draft.candidates.isEmpty ? "명판이 있으면 제목은 저장할 때 읽어요" : "눌러서 그림을 보고 골라 주세요").font(.caption).foregroundStyle(.secondary)
                 }
-                .multilineTextAlignment(.leading).lineLimit(2)
             }
+            .multilineTextAlignment(.leading).lineLimit(3)
         }
     }
 }

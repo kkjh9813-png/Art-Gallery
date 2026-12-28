@@ -115,6 +115,42 @@ final class Artwork {
         if medium.isEmpty { medium = label.medium }
     }
 
+    /// 사용자가 확인하고 고른 작품으로 바꿉니다. 자동으로 넣은 글은 비워 새로 쓰게 하고, 직접 쓴 설명과 메모는 그대로 둡니다.
+    func replace(with work: CatalogWork) {
+        let hadWork = !catalogID.isEmpty && catalogID != work.id
+        clearAutomaticText()
+        title = work.fullTitle
+        // 새 작품에 없는 항목은, 전에 고른 작품의 것이면 비우고 명판에서 읽은 것이면 남깁니다.
+        func pick(_ new: String, _ old: String) -> String { new.isEmpty && !hadWork ? old : new }
+        artist = pick(work.artist, artist)
+        year = pick(work.year, year)
+        medium = pick(work.medium, medium)
+        period = pick(work.movement, period)
+        fillEmpty(from: work)
+    }
+
+    /// 잘못 찾은 작품일 때: 도감에서 온 정보만 비웁니다.
+    func forgetWork() {
+        clearAutomaticText()
+        title = ""
+        artist = ""
+        year = ""
+        medium = ""
+        period = ""
+        catalogID = ""
+        isPart = false
+        wholePicture = nil
+        fillEmpty(from: LabelParser.parse(labelText.components(separatedBy: "\n\n")[0])) // 명판에서 읽은 것은 다시 채웁니다.
+    }
+
+    private func clearAutomaticText() {
+        if about == autoAbout { about = ""; autoAbout = ""; isAIWritten = false }
+        if features == autoFeatures { features = []; autoFeatures = [] }
+        if lookFor == autoLookFor { lookFor = []; autoLookFor = [] }
+        if parts == autoParts { parts = []; autoParts = []; partsSource = "" }
+        if !backgroundSource.isEmpty { background = ""; backgroundSource = "" }
+    }
+
     func fillEmpty(from work: CatalogWork) {
         if title.isEmpty { title = work.fullTitle }
         if artist.isEmpty { artist = work.artist }

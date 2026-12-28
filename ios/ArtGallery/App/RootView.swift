@@ -21,10 +21,12 @@ struct RootView: View {
             MapScreen().tabItem { Label("지도", systemImage: "map") }.tag(AppTab.map)
             SettingsView().tabItem { Label("설정", systemImage: "gearshape") }.tag(AppTab.settings)
         }
+        .sheet(isPresented: .constant(DemoData.opensSheet)) { DemoData.SheetView() }
         .task(id: phase) {
             guard phase == .active else { return }
             library.refresh()
             await update()
+            await TitleUpdater.run(in: context)
         }
         .task(id: library.revision) {
             guard library.revision > 0 else { return }

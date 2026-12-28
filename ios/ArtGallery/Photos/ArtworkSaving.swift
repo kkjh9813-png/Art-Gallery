@@ -32,7 +32,12 @@ extension PhotoImport {
             }
             artwork.labelText = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
             artwork.fillEmpty(from: label) // 명판이 가장 정확하므로 먼저 채웁니다.
-            if let work = main.chosen { artwork.fillEmpty(from: work) }
+            if let work = main.chosen {
+                if main.isConfirmed { artwork.replace(with: work) } else {
+                    if work.isTitled(artwork.title) { artwork.title = "" } // 명판과 같은 작품이면 "원어 (한국어)" 제목을 씁니다.
+                    artwork.fillEmpty(from: work)
+                }
+            }
             saved.append(artwork)
         }
         do {

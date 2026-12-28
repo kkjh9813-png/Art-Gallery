@@ -192,7 +192,7 @@ final class CoreTests: XCTestCase {
 
     func testCatalogWorkText() {
         let work = CatalogWork(id: "Q1", title: "수련", originalTitle: "Water Lilies", artist: "클로드 모네", year: "1906년")
-        XCTAssertEqual(work.fullTitle, "수련 (Water Lilies)")
+        XCTAssertEqual(work.fullTitle, "Water Lilies (수련)")
         XCTAssertEqual(work.factSentences, "클로드 모네의 1906년 작품입니다.")
     }
 
@@ -202,7 +202,7 @@ final class CoreTests: XCTestCase {
         "date":{"value":"1503-01-01T00:00:00Z"},"precision":{"value":"8"},"medium":{"value":"유채|캔버스"},"enwiki":{"value":"https://en.wikipedia.org/wiki/Mona_Lisa"}}]}}
         """
         let work = try XCTUnwrap(Wikidata.decodeDetails(Data(json.utf8)).first)
-        XCTAssertEqual([work.id, work.fullTitle, work.year, work.medium, work.language, work.article], ["Q12418", "모나리자 (Mona Lisa)", "1500년대", "캔버스에 유채", "en", "Mona Lisa"])
+        XCTAssertEqual([work.id, work.fullTitle, work.year, work.medium, work.language, work.article], ["Q12418", "Mona Lisa (모나리자)", "1500년대", "캔버스에 유채", "en", "Mona Lisa"])
         XCTAssertEqual(Wikidata.year("-0100-01-01T00:00:00Z", precision: 9), "기원전 100년")
         XCTAssertEqual(Wikidata.year("1501-01-01T00:00:00Z", precision: 7), "16세기")
         XCTAssertNil(Wikidata.detailURL(["} DROP"]))

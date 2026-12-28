@@ -21,7 +21,52 @@ enum DemoData {
             return DraftPhoto(assetID: "demo\(index)", takenAt: day.addingTimeInterval(spot.0 * 60), coordinate: spot.1, width: 600, height: 500, preview: image.jpegData(compressionQuality: 0.7)!)
         }
     }
-    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working"].contains($0) ? "discover" : $0 == "mapplace" ? "map" : $0) } ?? .library }
+    // 작품 확인과 상설·특별전 나누기 화면 시험용(-tab confirm, finder, split, divide)
+    static let works: [CatalogWork] = {
+        func make(_ id: String, _ title: String, _ original: String, _ artist: String, _ year: String, _ image: String, part: Bool = false) -> CatalogWork {
+            var work = CatalogWork(id: id, title: title, originalTitle: original, artist: artist, year: year, medium: "캔버스에 유채", movement: "인상주의", collection: "오르세 미술관")
+            work.image = image
+            work.isPart = part
+            return work
+        }
+        return [make("Q683274", "물랭 드 라 갈레트의 무도회", "Bal du moulin de la Galette", "오귀스트 르누아르", "1876년", "Renoir, Pierre-Auguste - Dance at Le Moulin de la Galette, 1876.jpg", part: true),
+                make("Q1118456", "그네", "La Balançoire", "오귀스트 르누아르", "1876년", "Swing-Renoir.jpeg"),
+                make("Q45585", "별이 빛나는 밤", "De sterrennacht", "빈센트 반 고흐", "1889년", "Van Gogh - Starry Night - Google Art Project.jpg")]
+    }()
+    private static func picture(_ color: UIColor) -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 600, height: 500)).image { area in color.setFill(); area.fill(CGRect(x: 0, y: 0, width: 600, height: 500)) }.jpegData(compressionQuality: 0.7)!
+    }
+    static var reviewGroups: [DraftGroup]? {
+        guard UserDefaults.standard.string(forKey: "tab") == "split" else { return nil }
+        let day = Date(timeIntervalSince1970: 1_780_000_000), museum = MuseumDirectory.all.first { $0.name == "오르세 미술관" }!
+        func draft(_ minutes: Double, _ color: UIColor, _ work: CatalogWork?, _ reason: String, check: Bool = false) -> DraftPhoto {
+            var draft = DraftPhoto(assetID: nil, takenAt: day.addingTimeInterval(minutes * 60), coordinate: museum.coordinate, width: 600, height: 500, preview: picture(color))
+            draft.chosen = work
+            draft.reason = reason
+            draft.needsCheck = check
+            return draft
+        }
+        var special = LocationChoice(museum: museum)
+        special.found = [FoundExhibition(title: "Renoir et l'amour", start: day.addingTimeInterval(-86_400 * 60), end: day.addingTimeInterval(86_400 * 60), place: museum.name)]
+        special.show = .found(special.found[0])
+        var permanent = special
+        permanent.makePermanent()
+        return [DraftGroup(location: special, drafts: [draft(0, .systemPink, works[0], "전시회 이름에 있는 작가의 작품"), draft(3, .systemOrange, nil, "앞뒤에 찍은 사진을 따라 나눔", check: true)]),
+                DraftGroup(location: permanent, drafts: [draft(40, .systemIndigo, works[2], "전시회 이름에 없는 작가의 작품")])]
+    }
+    static var opensSheet: Bool { isRequested && ["confirm", "finder", "divide"].contains(UserDefaults.standard.string(forKey: "tab")) }
+    struct SheetView: View {
+        @Query private var shows: [Exhibition]
+        var body: some View {
+            let tab = UserDefaults.standard.string(forKey: "tab")
+            if tab == "divide" {
+                if let show = shows.first { VisitSplitView(show: show) }
+            } else {
+                WorkFinderView(preview: DemoData.picture(.systemPink), near: nil, candidates: DemoData.works, currentID: "Q1118456", start: tab == "confirm" ? DemoData.works[0] : nil) { _ in } onClear: {}
+            }
+        }
+    }
+    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working", "split"].contains($0) ? "discover" : $0 == "mapplace" ? "map" : $0) } ?? .library }
 
     @MainActor static func fillIfRequested(_ container: ModelContainer) {
         guard isRequested else { return }
@@ -66,6 +111,9 @@ enum DemoData {
     static let opensDetail = false
     static let opensMapPlace = false
     static let reviewDrafts: [DraftPhoto]? = nil
+    static let reviewGroups: [DraftGroup]? = nil
+    static let opensSheet = false
+    struct SheetView: View { var body: some View { EmptyView() } }
     static let startTab = AppTab.library
     static func fillIfRequested(_ container: ModelContainer) {}
     #endif

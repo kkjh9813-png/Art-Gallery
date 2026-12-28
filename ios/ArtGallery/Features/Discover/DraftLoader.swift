@@ -1,4 +1,4 @@
-// 확인 화면을 준비합니다: 사진 읽기 → 종류 구분 → 장소별 묶기 → 전시회 찾기 → 어떤 작품인지 찾기
+// 확인 화면을 준비합니다: 사진 읽기 → 종류 구분 → 장소별 묶기 → 전시회 찾기 → 어떤 작품인지 찾기 → 상설·특별전 나누기
 import GalleryCore
 import PhotosUI
 import SwiftData
@@ -19,6 +19,7 @@ final class DraftLoader {
         case .ready(let drafts):
             loaded = drafts
             if drafts.isEmpty { report("어떤 작품인지 찾아보고 있어요", 2, 8); return nil }
+        case .prepared(let groups): return groups
         case .suggestions(let suggestions):
             let photos = suggestions.flatMap(\.photos)
             for (index, photo) in photos.enumerated() {
@@ -47,31 +48,55 @@ final class DraftLoader {
             report("이날 열린 전시회를 찾고 있어요", g, made.count)
             if let result = try? await finder.find(at: museum, on: date) { made[g].location.apply(result) }
         }
-        var arranged: [DraftGroup] = []
+        var arranged: [DraftGroup] = [], lines: [UUID: [TextLine]] = [:], posters: [UUID: [PosterReading]] = [:]
         for (g, group) in made.enumerated() {
-            // 이미 등록해 둔 전시회를 골랐거나 장소를 모르면 읽지 않습니다.
-            if case .existing = group.location.show { arranged.append(group); continue }
-            guard let museum = group.location.museum else { arranged.append(group); continue }
-            report("포스터와 입장권을 살펴보고 있어요", g, made.count)
-            arranged += DraftGroups.arrange(group, by: await PosterReader.read(PosterReader.worthReading(group.drafts), on: group.drafts.compactMap(\.takenAt).first, at: museum))
+            guard let museum = group.location.museum else { arranged.append(group); continue } // 장소를 모르면 읽지 않습니다.
+            report("명판과 포스터를 살펴보고 있어요", g, made.count)
+            let texts = await PosterReader.lines(in: PosterReader.worthReading(group.drafts))
+            lines.merge(texts) { a, _ in a }
+            let readings = PosterReader.readings(from: texts, on: group.drafts.compactMap(\.takenAt).first, at: museum)
+            posters.merge(readings) { a, _ in a }
+            if case .existing = group.location.show { // 이미 등록해 둔 전시회를 골랐으면 포스터로 바꾸지 않고, 다녀왔다는 단서로만 씁니다.
+                var group = group
+                group.location.posters = PosterText.merge(group.drafts.compactMap { readings[$0.id] })
+                arranged.append(group)
+                continue
+            }
+            arranged += DraftGroups.arrange(group, by: readings)
         }
         made = arranged
-        if ArtworkCatalog.isOn {
-            for g in made.indices {
-                let name = ArtworkCatalog.publicMuseum(near: made[g].location.museum?.coordinate)?.name ?? "이름난"
-                report("\(name) 작품 목록을 받고 있어요", 0, 0)
-                await ArtworkCatalog.shared.prepare(near: made[g].location.museum?.coordinate) { [report] done, total in
-                    report("\(name) 작품과 비교할 그림을 받고 있어요\n처음 한 번만 받으면 됩니다", done, total)
-                }
-                let arts = made[g].drafts.indices.filter { made[g].drafts[$0].kind == .art && made[g].drafts[$0].isIncluded }
-                for (count, index) in arts.enumerated() {
-                    report("어떤 작품인지 찾아보고 있어요", count, arts.count)
-                    let found = await ArtworkCatalog.shared.identify(made[g].drafts[index].preview)
-                    made[g].drafts[index].candidates = found.candidates
-                    made[g].drafts[index].chosen = found.best
-                }
+        guard ArtworkCatalog.isOn else { return Task.isCancelled ? nil : made }
+
+        var divided: [DraftGroup] = []
+        for group in made {
+            var group = group
+            let museum = group.location.museum, catalog = ArtworkCatalog.shared
+            let options = ShowOption.all(in: group.location, registered: DraftGroups.registered(at: museum, in: context), on: group.drafts.compactMap(\.takenAt).first)
+            let name = ArtworkCatalog.publicMuseum(near: museum?.coordinate)?.name ?? "이름난"
+            report("\(name) 작품 목록을 받고 있어요", 0, 0)
+            var clues = options.isEmpty ? ShowClues(museum: museum) : await ShowClues.load(for: museum)
+            await catalog.prepare(near: museum?.coordinate, artists: clues.artistIDs(in: options.map(\.reading.title))) { [report] done, total in
+                report("\(name) 작품과 비교할 그림을 받고 있어요\n처음 한 번만 받으면 됩니다", done, total)
             }
+            let arts = group.drafts.indices.filter { group.drafts[$0].kind == .art && group.drafts[$0].isIncluded }
+            var near: [Int: [ArtworkCatalog.Near]] = [:]
+            for (count, index) in arts.enumerated() {
+                report("어떤 작품인지 찾아보고 있어요", count, arts.count)
+                near[index] = await catalog.near(group.drafts[index].preview)
+            }
+            _ = await catalog.works(near.values.flatMap { $0.map(\.id) }) // 제목 등은 한꺼번에 받습니다.
+            for (index, matches) in near {
+                let found = await catalog.found(from: matches)
+                group.drafts[index].candidates = found.candidates
+                group.drafts[index].chosen = found.best
+                group.drafts[index].isMissingDetails = found.isMissingDetails
+            }
+            guard !options.isEmpty else { divided.append(group); continue }
+            report("상설 전시와 특별전을 나누고 있어요", 0, 0)
+            clues.shown = await catalog.shown(group.drafts.compactMap { $0.chosen?.id }, in: options.map(\.id))
+            divided += DraftGroups.divide(group, options: options, clues: clues, texts: lines.mapValues { $0.map(\.text).joined(separator: "\n") }, posters: posters)
         }
+        made = DraftGroups.joinPermanent(divided)
         return Task.isCancelled ? nil : made
     }
 }

@@ -19,6 +19,13 @@ struct DraftPhoto: Identifiable, Sendable {
     /// 도감에서 찾은 후보(가까운 순)와 고른 작품
     var candidates: [CatalogWork] = []
     var chosen: CatalogWork?
+    /// 사용자가 그림과 설명을 보고 맞다고 한 작품인지
+    var isConfirmed = false
+    /// 비슷한 그림은 찾았지만 제목 등을 받지 못했는지
+    var isMissingDetails = false
+    /// 상설·특별전 가운데 이 묶음에 넣은 까닭과, 확실하지 않아 확인받을 것인지
+    var reason = ""
+    var needsCheck = false
 }
 
 enum PhotoImport {
