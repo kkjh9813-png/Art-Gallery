@@ -23,8 +23,8 @@ enum ArtworkMatcher {
         ([image] + crops(of: image)).compactMap { try? describe($0) }
     }
 
-    /// 그림을 겹치는 아홉 조각(가로세로 절반 크기)으로 나눕니다. 그림의 일부만 찍은 사진과 비교하는 데 씁니다.
-    static func tiles(of image: CGImage) -> [CGImage] { grid(of: image, size: 0.5, count: 3) }
+    /// 그림을 겹치는 조각(가로세로 절반 크기 아홉, 3분의 1 크기 열여섯)으로 나눕니다. 그림의 일부만 찍은 사진과 비교하는 데 씁니다.
+    static func tiles(of image: CGImage) -> [CGImage] { grid(of: image, size: 0.5, count: 3) + grid(of: image, size: 1 / 3, count: 4) }
 
     /// 한 변이 size 배인 조각을 가로세로 count개씩 고르게 겹쳐 놓습니다.
     static func grid(of image: CGImage, size: Double, count: Int) -> [CGImage] {
@@ -34,20 +34,24 @@ enum ArtworkMatcher {
         }
     }
 
-    /// 도감 그림 한 장: 전체의 특징 하나와 조각들의 특징
+    /// 도감 그림 한 장: 전체의 특징 하나와 조각들의 특징.
+    /// 수천 점을 들고 있어야 하므로 숫자 하나를 1바이트로 줄여 둡니다(비교 결과는 거의 같습니다).
     struct Work: Sendable {
-        var whole: Vector
-        var parts: [Vector] = []
+        var whole: [Int8]
+        var parts: [[Int8]] = []
     }
+    private static let scale: Float = 400
+    static func pack(_ vector: Vector) -> [Int8] { vector.map { Int8(max(-127, min(127, ($0 * scale).rounded()))) } }
 
     static func work(of image: CGImage, describe: Describe) throws -> Work? {
         guard let whole = try describe(image) else { return nil }
-        return Work(whole: whole, parts: tiles(of: image).compactMap { try? describe($0) })
+        return Work(whole: pack(whole), parts: tiles(of: image).compactMap { try? describe($0) }.map(pack))
     }
 
     /// 사진과 작품이 얼마나 다른지. 조각과 더 닮았으면 그림의 일부를 찍은 사진으로 봅니다.
     static func compare(_ queries: [Vector], to work: Work) -> (distance: Float, isPart: Bool) {
-        let whole = distance(queries, to: work.whole), part = work.parts.map { distance(queries, to: $0) }.min() ?? .greatestFiniteMagnitude
+        func nearest(_ row: [Int8]) -> Float { queries.map { distance($0, row) }.min() ?? .greatestFiniteMagnitude }
+        let whole = nearest(work.whole), part = work.parts.map(nearest).min() ?? .greatestFiniteMagnitude
         return part < whole ? (part, true) : (whole, false)
     }
 
@@ -56,6 +60,13 @@ enum ArtworkMatcher {
         var sum: Float = 0
         for i in a.indices { let d = a[i] - b[i]; sum += d * d }
         return sum.squareRoot()
+    }
+
+    private static func distance(_ a: Vector, _ packed: [Int8]) -> Float {
+        guard a.count == packed.count else { return .greatestFiniteMagnitude }
+        var sum: Float = 0
+        for i in a.indices { let d = a[i] * scale - Float(packed[i]); sum += d * d }
+        return sum.squareRoot() / scale
     }
 
     static func distance(_ queries: [Vector], to reference: Vector) -> Float { queries.map { distance($0, reference) }.min() ?? .greatestFiniteMagnitude }

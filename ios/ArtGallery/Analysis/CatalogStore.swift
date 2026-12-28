@@ -23,14 +23,13 @@ struct CatalogStore: Sendable {
 
     // MARK: 그림 특징
 
-    // 작품 번호 → [전체, 조각, 조각 …]. 숫자 하나를 1바이트로 줄여 둡니다(비교 결과는 거의 같습니다).
-    private var workFile: URL { folder.appending(path: "works.plist") }
-    private static let scale: Float = 400
+    // 작품 번호 → [전체, 조각, 조각 …]. 파일 이름의 숫자는 조각을 나누는 방법이 바뀔 때 올립니다.
+    private var workFile: URL { folder.appending(path: "works2.plist") }
 
     func works() -> [String: ArtworkMatcher.Work] {
         let saved = (try? Data(contentsOf: workFile)).flatMap { try? PropertyListDecoder().decode([String: [Data]].self, from: $0) } ?? [:]
         return saved.compactMapValues { rows in
-            let vectors = rows.map { row in row.map { Float(Int8(bitPattern: $0)) / Self.scale } }
+            let vectors = rows.map { row in row.map { Int8(bitPattern: $0) } }
             return vectors.first.map { ArtworkMatcher.Work(whole: $0, parts: Array(vectors.dropFirst())) }
         }
     }
@@ -39,9 +38,8 @@ struct CatalogStore: Sendable {
         makeFolder()
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        func pack(_ vector: ArtworkMatcher.Vector) -> Data { Data(vector.map { UInt8(bitPattern: Int8(max(-127, min(127, ($0 * Self.scale).rounded())))) }) }
-        try? encoder.encode(works.mapValues { ([$0.whole] + $0.parts).map(pack) }).write(to: workFile, options: .atomic)
-        try? FileManager.default.removeItem(at: folder.appending(path: "vectors.plist")) // 조각이 없던 예전 자료
+        try? encoder.encode(works.mapValues { ([$0.whole] + $0.parts).map { row in Data(row.map { UInt8(bitPattern: $0) }) } }).write(to: workFile, options: .atomic)
+        for old in ["vectors.plist", "works.plist"] { try? FileManager.default.removeItem(at: folder.appending(path: old)) } // 조각이 적던 예전 자료
     }
 
     func size() -> Int64 {

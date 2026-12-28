@@ -30,7 +30,7 @@ import Foundation
         for id in ids {
             guard let bytes = data[id], let small = Gallery.load(bytes, pixels), let large = Gallery.load(bytes, 1600), let vector = try ArtworkMatcher.vector(of: small) else { continue }
             whole.append(vector); big.append(large)
-            tiles.append(try ArtworkMatcher.tiles(of: small).compactMap { try ArtworkMatcher.vector(of: $0) })
+            tiles.append(try ArtworkMatcher.grid(of: small, size: 0.5, count: 3).compactMap { try ArtworkMatcher.vector(of: $0) })
             small3.append(try ArtworkMatcher.grid(of: small, size: 1 / 3, count: 4).compactMap { try ArtworkMatcher.vector(of: $0) })
         }
         print("그림 \(whole.count)점, 특징 한 번에 \(Date().timeIntervalSince(began) / Double(whole.count * 26) * 1000)ms")
