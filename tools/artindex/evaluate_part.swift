@@ -16,7 +16,8 @@ import Foundation
     }
 
     static func main() async throws {
-        let ids = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+        let ids = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))).prefix(200)
+        let pixels = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2])! : 330 // 도감 그림의 크기
         var data: [String: Data] = [:]
         await withTaskGroup(of: (String, Data?).self) { group in
             var rest = ids[...]
@@ -24,14 +25,15 @@ import Foundation
             for _ in 0..<16 { add() }
             for await (id, bytes) in group { if let bytes { data[id] = bytes.count > 1000 ? bytes : nil }; add() }
         }
-        var random = Gallery.SystemSeed(), whole: [ArtworkMatcher.Vector] = [], tiles: [[ArtworkMatcher.Vector]] = [], big: [CGImage] = []
+        var random = Gallery.SystemSeed(), whole: [ArtworkMatcher.Vector] = [], tiles: [[ArtworkMatcher.Vector]] = [], small3: [[ArtworkMatcher.Vector]] = [], big: [CGImage] = []
         let began = Date()
         for id in ids {
-            guard let bytes = data[id], let small = Gallery.load(bytes, 330), let large = Gallery.load(bytes, 1600), let vector = try ArtworkMatcher.vector(of: small) else { continue }
+            guard let bytes = data[id], let small = Gallery.load(bytes, pixels), let large = Gallery.load(bytes, 1600), let vector = try ArtworkMatcher.vector(of: small) else { continue }
             whole.append(vector); big.append(large)
             tiles.append(try ArtworkMatcher.tiles(of: small).compactMap { try ArtworkMatcher.vector(of: $0) })
+            small3.append(try ArtworkMatcher.grid(of: small, size: 1 / 3, count: 4).compactMap { try ArtworkMatcher.vector(of: $0) })
         }
-        print("그림 \(whole.count)점, 특징 한 번에 \(Date().timeIntervalSince(began) / Double(whole.count * 10) * 1000)ms")
+        print("그림 \(whole.count)점, 특징 한 번에 \(Date().timeIntervalSince(began) / Double(whole.count * 26) * 1000)ms")
         func q(_ v: [Float]) -> String { let s = v.sorted(); return [0.02, 0.05, 0.25, 0.5, 0.75, 0.95].map { String(format: "%.3f", s[Int(Double(s.count - 1) * $0)]) }.joined(separator: " ") }
         // 전시장 사진(전체)도 넣어, 조각 때문에 원래 잘 찾던 것이 나빠지지 않는지 봅니다.
         for part in [0.7, 0.5, 0.35, 0.25, 0] {
@@ -39,11 +41,11 @@ import Foundation
                 if part == 0 { return Gallery.gallery(art, &random).map { ArtworkMatcher.queryVectors(of: $0) } ?? [] }
                 return closeUp(art, part, &random).flatMap { try? ArtworkMatcher.vector(of: $0) }.map { [$0] } ?? []
             }
-            for (name, useTiles) in [("전체만 비교", false), ("조각도 비교", true)] {
+            for (name, level) in [("전체만", 0), ("절반 조각", 1), ("3분의 1 조각까지", 2)] {
                 var top1 = 0, top4 = 0, n = 0, known: [(Float, Float, Bool)] = [], unknown: [(Float, Float)] = []
                 for (i, query) in queries.enumerated() where !query.isEmpty {
                     n += 1
-                    let all = whole.indices.map { j in (j, useTiles ? min(ArtworkMatcher.distance(query, to: whole[j]), tiles[j].map { ArtworkMatcher.distance(query, to: $0) }.min()!) : ArtworkMatcher.distance(query, to: whole[j])) }.sorted { $0.1 < $1.1 }
+                    let all = whole.indices.map { j in (j, ([whole[j]] + (level > 0 ? tiles[j] : []) + (level > 1 ? small3[j] : [])).map { ArtworkMatcher.distance(query, to: $0) }.min()!) }.sorted { $0.1 < $1.1 }
                     if all[0].0 == i { top1 += 1 }
                     if all.prefix(4).contains(where: { $0.0 == i }) { top4 += 1 }
                     known.append((all[0].1, all[1].1 - all[0].1, all[0].0 == i))

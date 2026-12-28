@@ -22,11 +22,15 @@ jobs:
   evaluate:
     if: ${{ !github.event.repository.private }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.test == '전체' && '["evaluate"]' || inputs.test == '일부' && '["evaluate_part"]' || '["evaluate", "evaluate_part"]') }}
+        test: ${{ fromJSON(inputs.test == '전체' && '["evaluate"]' || inputs.test == '일부' && '["evaluate_part", "evaluate_part 500"]' || '["evaluate", "evaluate_part"]') }}
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artindex/${{ matrix.test }}.swift -o evaluate && ./evaluate tools/artindex/met.json
+      - env:
+          TEST: ${{ matrix.test }}
+        run: |
+          read NAME SIZE <<< "$TEST"
+          swiftc -O -swift-version 5 -parse-as-library ios/ArtGallery/Analysis/ArtworkMatcher.swift tools/artindex/gallery.swift tools/artindex/$NAME.swift -o evaluate && ./evaluate tools/artindex/met.json $SIZE

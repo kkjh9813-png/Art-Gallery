@@ -24,9 +24,14 @@ enum ArtworkMatcher {
     }
 
     /// 그림을 겹치는 아홉 조각(가로세로 절반 크기)으로 나눕니다. 그림의 일부만 찍은 사진과 비교하는 데 씁니다.
-    static func tiles(of image: CGImage) -> [CGImage] {
-        let width = image.width / 2, height = image.height / 2
-        return (0..<9).compactMap { image.cropping(to: CGRect(x: ($0 % 3) * width / 2, y: ($0 / 3) * height / 2, width: width, height: height)) }
+    static func tiles(of image: CGImage) -> [CGImage] { grid(of: image, size: 0.5, count: 3) }
+
+    /// 한 변이 size 배인 조각을 가로세로 count개씩 고르게 겹쳐 놓습니다.
+    static func grid(of image: CGImage, size: Double, count: Int) -> [CGImage] {
+        let width = Double(image.width) * size, height = Double(image.height) * size, step = Double(count - 1)
+        return (0..<count * count).compactMap {
+            image.cropping(to: CGRect(x: Double($0 % count) * (Double(image.width) - width) / step, y: Double($0 / count) * (Double(image.height) - height) / step, width: width, height: height).integral)
+        }
     }
 
     /// 도감 그림 한 장: 전체의 특징 하나와 조각들의 특징
