@@ -74,7 +74,7 @@ struct WorkFinderView: View {
 
     private func compare(wide: Bool) async {
         guard let preview, step == nil else { return }
-        guard ArtworkCatalog.isOn else { message = "설정에서 「작품 정보 찾기」를 켜면 비슷한 작품을 찾아 드려요."; return }
+        guard ArtworkCatalog.isOn else { message = "설정에서 「작품 정보 자동으로 찾기」를 켜면 비슷한 작품을 찾아 드려요."; return }
         step = "비교할 그림을 준비하고 있어요"
         defer { step = nil }
         await ArtworkCatalog.shared.prepare(near: near, isWide: wide) { done, total in step = "비교할 그림을 받고 있어요 (\(done)/\(total))" }

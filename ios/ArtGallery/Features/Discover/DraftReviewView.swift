@@ -57,7 +57,7 @@ struct DraftReviewView: View {
     private var form: some View {
         Form {
             Section {
-                Text(groups.count > 1 ? "사진 \(included)장을 장소와 날짜에 따라 \(groups.count)묶음으로 나눴어요. 확인하고 한 번에 저장하세요." : "사진 \(included)장을 확인해 주세요.")
+                Text(groups.count > 1 ? "사진 \(included)장을 장소와 날짜, 전시회에 따라 \(groups.count)묶음으로 나눴어요. 확인하고 한 번에 저장하세요." : "사진 \(included)장을 확인해 주세요.")
                 if unsure > 0 { Label("\(unsure)장은 상설인지 특별전인지 확실하지 않아요. 주황색 표시를 확인해 주세요.", systemImage: "questionmark.circle").foregroundStyle(.orange) }
                 if failed > 0 { Text("\(failed)장은 읽지 못해 뺐어요.").foregroundStyle(.secondary) }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
@@ -66,7 +66,7 @@ struct DraftReviewView: View {
                 let number = (groups.firstIndex { $0.id == group.id } ?? 0) + 1
                 LocationSection(choice: $group.location, near: group.drafts.compactMap(\.coordinate).first,
                                 date: group.drafts.compactMap(\.takenAt).first,
-                                header: groups.count > 1 ? "\(number)번째 묶음 · \(group.kindName) · \(DateText.day(group.drafts.compactMap(\.takenAt).first, timeZoneID: group.location.museum?.timeZoneID))" : "어디서 보았나요?")
+                                header: groups.count > 1 ? "\(number)번째 묶음 · \(group.location.museum == nil ? "" : group.kindName + " · ")\(DateText.day(group.drafts.compactMap(\.takenAt).first, timeZoneID: group.location.museum?.timeZoneID))" : "어디서 보았나요?")
                 Section {
                     ForEach($group.drafts) { $draft in
                         HStack(spacing: 10) {

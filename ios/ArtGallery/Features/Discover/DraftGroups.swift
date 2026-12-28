@@ -21,7 +21,7 @@ struct DraftGroup: Identifiable {
     var title: String {
         let name = location.museum?.name ?? "장소 미정"
         guard let date = drafts.compactMap(\.takenAt).first else { return name }
-        return "\(name) · \(kindName) · \(DateText.day(date, timeZoneID: location.museum?.timeZoneID))"
+        return "\(name) · \(location.museum == nil ? "" : kindName + " · ")\(DateText.day(date, timeZoneID: location.museum?.timeZoneID))"
     }
 }
 
