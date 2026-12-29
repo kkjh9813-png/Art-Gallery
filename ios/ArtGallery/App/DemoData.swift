@@ -66,7 +66,10 @@ enum DemoData {
             }
         }
     }
-    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working", "split"].contains($0) ? "discover" : $0 == "mapplace" ? "map" : $0) } ?? .library }
+    /// 방문 화면을 작가별·지우기로 열어 보기(-tab artists, erase)
+    static var visitsMode: VisitsView.Mode { UserDefaults.standard.string(forKey: "tab") == "artists" ? .artist : .date }
+    static var selectsVisits: Bool { UserDefaults.standard.string(forKey: "tab") == "erase" }
+    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working", "split"].contains($0) ? "discover" : $0 == "mapplace" ? "map" : ["artists", "erase"].contains($0) ? "visits" : $0) } ?? .library }
 
     @MainActor static func fillIfRequested(_ container: ModelContainer) {
         guard isRequested else { return }
@@ -113,6 +116,8 @@ enum DemoData {
     static let reviewDrafts: [DraftPhoto]? = nil
     static let reviewGroups: [DraftGroup]? = nil
     static let opensSheet = false
+    static let visitsMode = VisitsView.Mode.date
+    static let selectsVisits = false
     struct SheetView: View { var body: some View { EmptyView() } }
     static let startTab = AppTab.library
     static func fillIfRequested(_ container: ModelContainer) {}

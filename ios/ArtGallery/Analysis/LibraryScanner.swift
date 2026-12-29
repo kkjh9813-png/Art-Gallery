@@ -94,6 +94,12 @@ final class LibraryScanner {
         await refreshSuggestions()
     }
 
+    /// 지운 기록의 사진을 다시 제안하지 않게 합니다.
+    func forget(_ photos: [RecordDeletion.Photo]) async {
+        do { try await readyWorker().skip(photos) } catch { errorMessage = "지운 사진을 기억하지 못했어요. 다시 제안될 수 있어요." }
+        await refreshSuggestions()
+    }
+
     func restoreDismissed() async {
         justSkipped = []
         try? await readyWorker().restoreDismissed()
@@ -215,6 +221,26 @@ actor ScanWorker {
     func setDismissed(_ ids: [String], _ value: Bool) throws {
         let ids = Set(ids)
         for record in try modelContext.fetch(FetchDescriptor<ScanRecord>()) where ids.contains(record.assetID) { record.isDismissed = value }
+        try modelContext.save()
+    }
+
+    /// 아직 분석하지 않은 사진이면 기록을 새로 만들어 둡니다.
+    func skip(_ photos: [RecordDeletion.Photo]) throws {
+        let records = Dictionary(try modelContext.fetch(FetchDescriptor<ScanRecord>()).map { ($0.assetID, $0) }) { first, _ in first }
+        for photo in photos {
+            let record = records[photo.id] ?? ScanRecord(assetID: photo.id)
+            if record.modelContext == nil { modelContext.insert(record) }
+            record.isDismissed = true
+            guard record.takenAt == nil else { continue }
+            record.version = Self.version
+            record.kindRaw = photo.kindRaw
+            record.looksLikeArt = photo.kindRaw != PhotoKind.label.rawValue
+            record.takenAt = photo.takenAt
+            record.latitude = photo.coordinate?.latitude
+            record.longitude = photo.coordinate?.longitude
+            record.width = photo.width
+            record.height = photo.height
+        }
         try modelContext.save()
     }
 

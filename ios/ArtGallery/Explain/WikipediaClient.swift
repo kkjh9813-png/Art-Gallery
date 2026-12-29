@@ -13,6 +13,12 @@ enum WikipediaClient {
         return []
     }
 
+    /// 제목을 아는 문서의 첫머리
+    static func page(_ title: String, language: String) async -> WikiArticle? {
+        guard ArtworkCatalog.isOn, !title.isEmpty, !language.isEmpty, let url = Wikipedia.pageURL(title, language: language), let data = try? await WebClient.get(url) else { return nil }
+        return try? Wikipedia.decode(data).first
+    }
+
     /// 문서 전체의 글
     static func fullText(of page: URL) async -> String? {
         guard ArtworkCatalog.isOn, let url = Wikipedia.fullTextURL(of: page), let data = try? await WebClient.get(url) else { return nil }

@@ -11,7 +11,7 @@ struct ArtworkDetailView: View {
     @State private var selected: UUID?
     @State private var sheet: Sheet?
     @State private var startWork: CatalogWork?
-    @State private var isDeleting = false
+    @State private var deleting: DeleteRequest?
     @Environment(ArtworkWriter.self) private var writer
     private var isWriting: Bool { writer.current == artwork.uuid }
     @State private var message: String?
@@ -43,7 +43,7 @@ struct ArtworkDetailView: View {
                     Button("위키백과에서 배경 찾기", systemImage: "book") { sheet = .wiki }
                     if current?.kind == .label { Button("명판 다시 읽기", systemImage: "text.viewfinder") { Task { await readLabels() } } }
                     if current != nil { Button("이 사진 관리", systemImage: "photo") { sheet = .photo } }
-                    Button("작품 삭제", systemImage: "trash", role: .destructive) { isDeleting = true }
+                    Button("작품 삭제", systemImage: "trash", role: .destructive) { deleting = DeleteRequest(title: "이 작품을", artworks: [artwork]) }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .accessibilityLabel("더 보기")
             }
@@ -59,9 +59,7 @@ struct ArtworkDetailView: View {
             case .photo: if let current { PhotoManageView(photo: current) }
             }
         }
-        .confirmationDialog("이 작품을 갤러리에서 지울까요?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("삭제", role: .destructive) { context.delete(artwork); try? context.save(); dismiss() }
-        } message: { Text("설명과 메모가 지워집니다. 사진 보관함의 원본은 그대로 남습니다.") }
+        .deleteRecords($deleting) { dismiss() }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("확인") {} }
         .onDisappear { try? context.save() }
     }
@@ -102,7 +100,9 @@ struct ArtworkDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(artwork.displayTitle).font(.title2.bold()).textSelection(.enabled)
-                if !artwork.artist.isEmpty { Text(artwork.artist) }
+                if !artwork.artist.isEmpty {
+                    NavigationLink(value: Route.artist(artwork.artist)) { HStack(spacing: 4) { Text(artwork.artist); Image(systemName: "chevron.right").font(.caption) } }
+                }
                 Button(artwork.catalogID.isEmpty ? "작품 찾기" : "작품 확인·바꾸기") { openFinder() }.font(.subheadline).padding(.top, 4)
             }
             Divider()

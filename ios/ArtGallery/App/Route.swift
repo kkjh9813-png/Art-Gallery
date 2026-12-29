@@ -2,7 +2,7 @@
 import SwiftUI
 
 enum Route: Hashable {
-    case artwork(Artwork), place(Place), exhibition(Exhibition), visit(Visit)
+    case artwork(Artwork), place(Place), exhibition(Exhibition), visit(Visit), artist(String)
 
     private var key: String {
         switch self {
@@ -10,6 +10,7 @@ enum Route: Hashable {
         case .place(let item): "place|\(item.uuid)"
         case .exhibition(let item): "exhibition|\(item.uuid)"
         case .visit(let item): "visit|\(item.id)"
+        case .artist(let name): "artist|\(name)"
         }
     }
     static func == (a: Route, b: Route) -> Bool { a.key == b.key }
@@ -23,7 +24,8 @@ extension View {
             case .artwork(let item): ArtworkDetailView(artwork: item)
             case .place(let item): PlaceDetailView(place: item)
             case .exhibition(let item): ExhibitionDetailView(exhibition: item)
-            case .visit(let item): ScrollView { ArtworkGrid(artworks: item.artworks).padding() }.navigationTitle(item.title)
+            case .visit(let item): VisitDetailView(visit: item)
+            case .artist(let name): ArtistDetailView(name: name)
             }
         }
     }

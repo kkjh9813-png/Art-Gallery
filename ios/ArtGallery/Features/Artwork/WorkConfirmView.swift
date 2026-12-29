@@ -52,7 +52,7 @@ struct WorkConfirmView: View {
     }
 
     /// 앞부분만 문장 단위로 보여 줍니다.
-    private static func intro(_ text: String) -> String {
+    static func intro(_ text: String) -> String {
         guard text.count > 320 else { return text }
         let start = String(text.prefix(320))
         return start.range(of: ". ", options: .backwards).map { String(start[..<$0.lowerBound]) + "." } ?? start + "…"

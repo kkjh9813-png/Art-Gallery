@@ -8,10 +8,9 @@ private func byDate(_ artworks: [Artwork]?) -> [Artwork] { (artworks ?? []).sort
 
 struct PlaceDetailView: View {
     @Bindable var place: Place
-    @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var isEditing = false
-    @State private var isDeleting = false
+    @State private var deleting: DeleteRequest?
 
     var body: some View {
         ScrollView {
@@ -37,14 +36,12 @@ struct PlaceDetailView: View {
                 FavoriteButton(isOn: $place.isFavorite)
                 Menu {
                     Button("수정", systemImage: "pencil") { isEditing = true }
-                    Button("삭제", systemImage: "trash", role: .destructive) { isDeleting = true }
+                    Button("삭제", systemImage: "trash", role: .destructive) { deleting = DeleteRequest(title: "‘\(place.name)’ 기록을", artworks: place.artworks ?? [], places: [place]) }
                 } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("더 보기")
             }
         }
         .sheet(isPresented: $isEditing) { PlaceEditView(place: place) }
-        .confirmationDialog("‘\(place.name)’을(를) 지울까요?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("삭제", role: .destructive) { context.delete(place); try? context.save(); dismiss() }
-        } message: { Text("이곳의 전시회 정보도 지워집니다. 작품과 사진은 남습니다.") }
+        .deleteRecords($deleting) { dismiss() }
     }
 
     private func group(_ title: String, _ note: String, _ artworks: [Artwork], link: Exhibition?) -> some View {
@@ -62,10 +59,9 @@ private struct TrailingIcon: LabelStyle {
 
 struct ExhibitionDetailView: View {
     @Bindable var exhibition: Exhibition
-    @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var isEditing = false
-    @State private var isDeleting = false
+    @State private var deleting: DeleteRequest?
     @State private var isSplitting = false
 
     var body: some View {
@@ -87,14 +83,12 @@ struct ExhibitionDetailView: View {
                 Menu {
                     Button("상설·특별전 나누기", systemImage: "rectangle.split.2x1") { isSplitting = true }
                     Button("수정", systemImage: "pencil") { isEditing = true }
-                    Button("삭제", systemImage: "trash", role: .destructive) { isDeleting = true }
+                    Button("삭제", systemImage: "trash", role: .destructive) { deleting = DeleteRequest(title: "‘\(exhibition.title)’ 기록을", artworks: exhibition.artworks ?? [], exhibitions: [exhibition]) }
                 } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("더 보기")
             }
         }
         .sheet(isPresented: $isSplitting) { VisitSplitView(show: exhibition) }
         .sheet(isPresented: $isEditing) { ExhibitionEditView(exhibition: exhibition) }
-        .confirmationDialog("이 전시회 정보를 지울까요?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("삭제", role: .destructive) { context.delete(exhibition); try? context.save(); dismiss() }
-        } message: { Text("작품과 사진은 남습니다.") }
+        .deleteRecords($deleting) { dismiss() }
     }
 }

@@ -385,6 +385,76 @@ final class AppTests: XCTestCase {
     }
 
     /// 실제 사진 보관함으로 확인: 찾기 → 다시 찾아도 재분석 없음 → 주소가 끊긴 사진 다시 연결
+    func testDeletingVisitCleansUpAndStaysAway() async throws {
+        let place = Place(try XCTUnwrap(MuseumDirectory.all.first { $0.name == "오르세 미술관" }))
+        let show = Exhibition(title: "르누아르 특별전", startDate: nil, endDate: nil, place: place)
+        context.insert(place)
+        context.insert(show)
+        let day = Date(timeIntervalSince1970: 1_780_000_000)
+        func add(_ id: String, _ minutes: Double, _ exhibition: Exhibition?) -> Artwork {
+            let artwork = Artwork(takenAt: day.addingTimeInterval(minutes * 60), place: place, exhibition: exhibition)
+            context.insert(artwork)
+            let photo = ArtPhoto(draft: DraftPhoto(assetID: id, takenAt: artwork.takenAt, width: 800, height: 600, preview: plainImage()), order: 0)
+            context.insert(photo)
+            photo.artwork = artwork
+            return artwork
+        }
+        let special = add("a", 0, show), permanent = add("b", 60, nil)
+        try context.save()
+
+        // 특별전 방문을 지우면 빈 전시회는 사라지고, 상설 작품이 남은 미술관은 그대로다
+        let photos = try RecordDeletion.delete([special], in: context)
+        XCTAssertEqual(photos.map(\.id), ["a"])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exhibition>()), 0)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Artwork>()).map(\.uuid), [permanent.uuid])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Place>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ArtPhoto>()), 1)
+
+        // 미술관 이름만 지우면 작품은 남는다
+        _ = try RecordDeletion.delete([], places: [place], in: context)
+        XCTAssertNil(permanent.place)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Artwork>()), 1)
+
+        // 지운 사진은 다시 제안하지 않는다. "넘긴 제안 다시 보기"를 누르면 돌아온다
+        let worker = ScanWorker(modelContainer: container)
+        try await worker.skip(photos)
+        var visits = try await worker.suggestions()
+        XCTAssertTrue(visits.isEmpty)
+        try await worker.restoreDismissed()
+        visits = try await worker.suggestions()
+        XCTAssertEqual(visits.flatMap { $0.photos.map(\.id) }, ["a"])
+    }
+
+    func testFavoritePlaceIsKept() throws {
+        let place = Place(MuseumDirectory.all[0])
+        place.isFavorite = true
+        context.insert(place)
+        let artwork = Artwork(takenAt: nil, place: place, exhibition: nil)
+        context.insert(artwork)
+        _ = try RecordDeletion.delete([artwork], in: context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Place>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Artwork>()), 0)
+    }
+
+    func testArtworksAreGroupedByArtist() async throws {
+        let place = Place(try XCTUnwrap(MuseumDirectory.all.first { $0.name == "오르세 미술관" }))
+        context.insert(place)
+        let works = ["Auguste Renoir", "오귀스트 르누아르", "클로드 모네", ""].map { name in
+            let artwork = Artwork(takenAt: nil, place: place, exhibition: nil)
+            context.insert(artwork)
+            artwork.artist = name
+            return artwork
+        }
+        let answer = Data(#"{"results":{"bindings":[{"a":{"value":"http://w/entity/Q39931"},"ko":{"value":"오귀스트 르누아르"},"en":{"value":"Pierre-Auguste Renoir"}}]}}"#.utf8)
+        let catalog = ArtworkCatalog(folder: URL.temporaryDirectory.appending(path: UUID().uuidString), famous: [], fetch: { _ in answer })
+        let directory = ArtistDirectory()
+        await directory.load(for: works, catalog: catalog)
+        let groups = directory.groups(works)
+        XCTAssertEqual(groups.map(\.name), ["오귀스트 르누아르", "클로드 모네", "작가를 모르는 작품"])
+        XCTAssertEqual(groups.map(\.artworks.count), [2, 1, 1])
+        XCTAssertEqual(groups[0].other, "Pierre-Auguste Renoir")
+    }
+
     /// 오르세 상설과 르누아르 특별전을 같은 날 본 경우
     func testSameDayVisitIsSplitByPaintings() async throws {
         let orsay = try XCTUnwrap(MuseumDirectory.all.first { $0.name == "오르세 미술관" })

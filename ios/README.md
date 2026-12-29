@@ -27,6 +27,8 @@
 | 상설 전시와 특별전 나누기 | 규칙: `GalleryCore/…/VisitSplit.swift`, 묶음에 적용: `ArtGallery/Exhibitions/VisitDivider.swift`, 저장한 기록 다시 나누기: `ArtGallery/Features/Visits/VisitSplitView.swift` |
 | 작품 고르기 / 고르기 전 확인 | `ArtGallery/Features/Artwork/WorkFinderView.swift` / `WorkConfirmView.swift` (바꾸는 규칙: `Models.swift`의 `replace`) |
 | 작품 제목 "원어 (한국어)" | `GalleryCore/…/CatalogWork.swift`의 `fullTitle`, `Wikidata.swift`의 `originalTitle`, 예전 제목 바꾸기: `ArtGallery/Explain/TitleUpdater.swift` |
+| 작가별로 보기 / 작가 이름 표기 묶기 | `ArtGallery/Features/Artists/` / `GalleryCore/…/ArtistBook.swift` |
+| 방문 기록 화면 / 지우기 확인 창 / 지우는 규칙 | `ArtGallery/Features/Visits/VisitsView.swift` / `DeleteRecords.swift` / `ArtGallery/Models/RecordDeletion.swift` |
 | 앱 아이콘 | `tools/icon/icon.svg` |
 | 사진 보관함·권한·원본 재연결 | `ArtGallery/Photos/` |
 | 저장하는 자료, iCloud 동기화 스위치 | `ArtGallery/Models/` |
