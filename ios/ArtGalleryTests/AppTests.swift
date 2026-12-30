@@ -201,6 +201,10 @@ final class AppTests: XCTestCase {
         let closeUp = await catalog.identify(try XCTUnwrap(UIImage(cgImage: middle).jpegData(compressionQuality: 0.8)))
         XCTAssertEqual(closeUp.candidates.first?.title, "동그라미")
         XCTAssertEqual(closeUp.candidates.first?.isPart, true)
+        // 가운데를 좁혀 보고 더한 후보는 보여 주기만 하고 자동으로 정하지 않는다
+        let extra = await catalog.found(from: [.init(id: "Q1", distance: 0.1, isPart: false, isExtra: true)])
+        XCTAssertNil(extra.best)
+        XCTAssertEqual(extra.candidates.map(\.id), ["Q1"])
         let picture = await catalog.wholePicture(of: "Q1", near: MuseumDirectory.all[0].coordinate)
         XCTAssertEqual(picture, images["A.jpg"])
 
@@ -446,13 +450,14 @@ final class AppTests: XCTestCase {
             return artwork
         }
         let answer = Data(#"{"results":{"bindings":[{"a":{"value":"http://w/entity/Q39931"},"ko":{"value":"오귀스트 르누아르"},"en":{"value":"Pierre-Auguste Renoir"}}]}}"#.utf8)
-        let catalog = ArtworkCatalog(folder: URL.temporaryDirectory.appending(path: UUID().uuidString), famous: [], fetch: { _ in answer })
+        let names = Data(#"{"results":{"bindings":[{"i":{"value":"http://w/entity/Q39931"},"labels":{"value":"ko:오귀스트 르누아르\nfr:Auguste Renoir\nen:Pierre-Auguste Renoir"},"spoken":{"value":"fr"}}]}}"#.utf8)
+        let catalog = ArtworkCatalog(folder: URL.temporaryDirectory.appending(path: UUID().uuidString), famous: [], fetch: { $0.query()!.contains("P1559") ? names : answer })
         let directory = ArtistDirectory()
         await directory.load(for: works, catalog: catalog)
         let groups = directory.groups(works)
-        XCTAssertEqual(groups.map(\.name), ["오귀스트 르누아르", "클로드 모네", "작가를 모르는 작품"])
+        XCTAssertEqual(groups.map(\.name), ["Auguste Renoir (오귀스트 르누아르)", "클로드 모네", "작가를 모르는 작품"])
         XCTAssertEqual(groups.map(\.artworks.count), [2, 1, 1])
-        XCTAssertEqual(groups[0].other, "Pierre-Auguste Renoir")
+        XCTAssertEqual(directory.fullName("Renoir"), "Auguste Renoir (오귀스트 르누아르)")
     }
 
     /// 오르세 상설과 르누아르 특별전을 같은 날 본 경우

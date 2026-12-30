@@ -7,7 +7,7 @@ on:
         description: "전체 그림 사진, 일부만 찍은 사진 가운데 무엇으로 시험할지"
         default: 모두
         type: choice
-        options: [모두, 전체, 일부]
+        options: [모두, 전체, 일부, 둘레까지]
       runner:
         description: "맥 종류 (배정이 밀리면 다른 것으로)"
         default: macos-26-intel
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.test == '전체' && '["evaluate"]' || inputs.test == '일부' && '["evaluate_part", "evaluate_part 500"]' || '["evaluate", "evaluate_part"]') }}
+        test: ${{ fromJSON(inputs.test == '전체' && '["evaluate"]' || inputs.test == '둘레까지' && '["evaluate_focus"]' || inputs.test == '일부' && '["evaluate_part", "evaluate_part 500"]' || '["evaluate", "evaluate_part"]') }}
     steps:
       - uses: actions/checkout@v4
       - env:

@@ -12,12 +12,14 @@ public struct CatalogWork: Codable, Hashable, Sendable, Identifiable {
     public var collection: String
     public var language: String     // 설명의 언어(ko, en). 없으면 빈칸
     public var article: String      // 위키백과 문서 제목
-    public var artistOriginal = ""  // 작가의 영문 이름
+    public var artistOriginal = ""  // 작가의 영문 이름. 여럿이 함께 만든 작품이면 빈칸
+    public var artistNative = ""    // 작가가 쓰던 언어의 이름
     public var englishTitle = ""
     public var image = ""           // 위키미디어 공용의 그림 파일 이름
     public var artistLanguage = ""  // 작가를 다룬 위키백과 문서
     public var artistArticle = ""
     public var isPart = false       // 내 사진이 이 그림의 일부만 찍은 것으로 보이는지
+    public var isDistant = false    // 많이 닮지는 않았지만 참고로 보여 주는 후보인지
 
     public init(id: String, title: String, originalTitle: String = "", artist: String = "", year: String = "", medium: String = "", movement: String = "",
                 collection: String = "", language: String = "", article: String = "") {
@@ -38,8 +40,11 @@ public struct CatalogWork: Codable, Hashable, Sendable, Identifiable {
     public var formerTitle: String { englishTitle.isEmpty || englishTitle == title ? title : "\(title) (\(englishTitle))" }
     /// 제작 연도의 숫자. 세기만 알면 nil
     public var yearNumber: Int? { year.hasSuffix("년") && !year.hasPrefix("기원전") ? Int(year.filter(\.isNumber)) : nil }
-    public var artistNames: [String] { [artist, artistOriginal].filter { !$0.isEmpty } }
-    public var caption: String { [artist, year].filter { !$0.isEmpty }.joined(separator: ", ") }
+    public var artistNames: [String] { [artist, artistNative, artistOriginal].filter { !$0.isEmpty } }
+    /// 제목처럼 "원어 (한국어)"
+    public var fullArtist: String { Self.fullName(artist, original: artistNative.isEmpty ? artistOriginal : artistNative) }
+    public static func fullName(_ name: String, original: String) -> String { original.isEmpty || original == name ? name : "\(original) (\(name))" }
+    public var caption: String { [fullArtist, year].filter { !$0.isEmpty }.joined(separator: ", ") }
 
     /// 명판에서 읽은 제목이 이 작품의 제목인지
     public func isTitled(_ text: String) -> Bool {

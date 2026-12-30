@@ -50,7 +50,7 @@ struct VisitSplitView: View {
                     SquarePreview(data: row.artwork.cover?.preview).frame(width: 64)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(row.artwork.displayTitle).font(.subheadline.bold()).lineLimit(2)
-                        if !row.artwork.artist.isEmpty { Text(row.artwork.artist).font(.caption) }
+                        if !row.artwork.artist.isEmpty { Text(row.artwork.artistName).font(.caption) }
                         SplitReason(reason: row.reason, needsCheck: row.needsCheck)
                         Picker("구분", selection: Binding(get: { row.isSpecial }, set: { row.choose($0) })) {
                             Text("상설").tag(false)

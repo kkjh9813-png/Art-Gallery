@@ -66,6 +66,7 @@ struct VisitsView: View {
             }
             .safeAreaInset(edge: .bottom) { if isSelecting { deleteBar(entries) } }
             .onChange(of: mode) { selected = []; if !hasFavorites { favoritesOnly = false } }
+            .onAppear { if DemoData.asksDelete, deleting == nil { ask(Array(entries.prefix(1))) } }
             .deleteRecords($deleting) { selected = []; isSelecting = false }
             .task(id: mode) { if mode == .artist { await ArtistDirectory.shared.load(for: artworks) } }
             .galleryDestinations()
@@ -100,7 +101,7 @@ struct VisitsView: View {
         case .artist:
             return [("", ArtistDirectory.shared.groups(artworks).map { group in
                 let spots = Set(group.artworks.compactMap { $0.place?.name }).sorted()
-                return Entry(id: "artist|" + group.id, title: group.name, lines: [group.other, spots.prefix(2).joined(separator: ", ") + (spots.count > 2 ? " 외 \(spots.count - 2)곳" : "")],
+                return Entry(id: "artist|" + group.id, title: group.name, lines: [spots.prefix(2).joined(separator: ", ") + (spots.count > 2 ? " 외 \(spots.count - 2)곳" : "")],
                              artworks: group.artworks, route: .artist(group.artworks[0].artist))
             })]
         }

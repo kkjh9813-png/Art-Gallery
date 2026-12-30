@@ -62,7 +62,7 @@ struct ArtworkTile: View {
                     if artwork.isFavorite { Image(systemName: "heart.fill").foregroundStyle(.white).shadow(radius: 3).padding(8) }
                 }
             Text(artwork.displayTitle).font(.subheadline.bold()).lineLimit(2)
-            if !artwork.artist.isEmpty { Text(artwork.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            if !artwork.artist.isEmpty { Text(artwork.artistName).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
             Text(DateText.day(artwork.takenAt, timeZoneID: artwork.place?.timeZoneID)).font(.caption).foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.leading)

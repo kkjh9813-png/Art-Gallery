@@ -23,6 +23,15 @@ enum ArtworkMatcher {
         ([image] + crops(of: image)).compactMap { try? describe($0) }
     }
 
+    /// 벽이나 다른 그림이 함께 찍혔거나 그림이 화면 밖으로 잘린 사진에서, 가운데를 좁혀 본 모습의 특징.
+    /// 자동으로 정하는 데는 쓰지 않고 후보를 더 찾는 데만 씁니다.
+    static func focusVectors(of image: CGImage, describe: Describe = { try vector(of: $0) }) -> [Vector] {
+        [0.7, 0.45].compactMap { size in
+            let width = Double(image.width) * size, height = Double(image.height) * size
+            return image.cropping(to: CGRect(x: (Double(image.width) - width) / 2, y: (Double(image.height) - height) / 2, width: width, height: height).integral).flatMap { try? describe($0) }
+        }
+    }
+
     /// 그림을 겹치는 조각(가로세로 절반 크기 아홉, 3분의 1 크기 열여섯)으로 나눕니다. 그림의 일부만 찍은 사진과 비교하는 데 씁니다.
     static func tiles(of image: CGImage) -> [CGImage] { grid(of: image, size: 0.5, count: 3) + grid(of: image, size: 1 / 3, count: 4) }
 

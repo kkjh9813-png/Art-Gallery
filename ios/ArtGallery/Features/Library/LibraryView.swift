@@ -11,7 +11,11 @@ struct LibraryView: View {
     @State private var isFiltering = false
     @State private var path: [Route] = []
 
-    private var found: [Artwork] { artworks.filter { filter.matches($0.facts) } }
+    private var found: [Artwork] { artworks.filter { artwork in
+        var facts = artwork.facts
+        if !filter.text.isEmpty { facts.searchText += " " + artwork.artistName } // 원어로도 한국어로도 찾습니다.
+        return filter.matches(facts)
+    } }
 
     private var untitled: [Artwork] { artworks.filter { $0.title.isEmpty && $0.about.isEmpty } }
 
@@ -56,6 +60,7 @@ struct LibraryView: View {
                 }
             }
             .sheet(isPresented: $isFiltering) { FilterView(filter: $filter) }
+            .task(id: artworks.map { $0.catalogID + $0.artist }) { await ArtistDirectory.shared.load(for: artworks) }
             .galleryDestinations()
             .onAppear { if DemoData.opensDetail, path.isEmpty, let last = artworks.last { path = [.artwork(last)] } }
         }

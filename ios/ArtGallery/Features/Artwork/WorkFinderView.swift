@@ -67,25 +67,30 @@ struct WorkFinderView: View {
             }
             .task {
                 if let start, path.isEmpty { path = [start] }
-                if candidates.isEmpty { await compare(wide: false) }
+                if candidates.isEmpty { guard await compare(wide: false) else { return } }
+                // 닮은 그림이 하나도 없으면 묻지 않고 덜 알려진 작품까지 넓혀 봅니다.
+                if start == nil, candidates.allSatisfy(\.isDistant), !Task.isCancelled { await compare(wide: true) }
             }
         }
     }
 
-    private func compare(wide: Bool) async {
-        guard let preview, step == nil else { return }
-        guard ArtworkCatalog.isOn else { message = "설정에서 「작품 정보 자동으로 찾기」를 켜면 비슷한 작품을 찾아 드려요."; return }
+    /// 비교를 끝까지 했으면 true
+    @discardableResult
+    private func compare(wide: Bool) async -> Bool {
+        guard let preview, step == nil else { return false }
+        guard ArtworkCatalog.isOn else { message = "설정에서 「작품 정보 자동으로 찾기」를 켜면 비슷한 작품을 찾아 드려요."; return false }
         step = "비교할 그림을 준비하고 있어요"
         defer { step = nil }
         await ArtworkCatalog.shared.prepare(near: near, isWide: wide) { done, total in step = "비교할 그림을 받고 있어요 (\(done)/\(total))" }
         step = "비슷한 그림을 찾고 있어요"
-        let found = await ArtworkCatalog.shared.identify(preview, isWide: wide)
-        guard !Task.isCancelled else { return }
+        let found = await ArtworkCatalog.shared.identify(preview)
+        guard !Task.isCancelled else { return false }
         isWide = wide
         if !found.candidates.isEmpty { candidates = found.candidates }
         message = found.isMissingDetails ? "비슷한 그림은 있는데 작품 정보를 받지 못했어요. 잠시 뒤 다시 해 주세요."
             : candidates.isEmpty ? "비슷한 작품을 찾지 못했어요. " + (wide ? "아래에서 작가나 제목으로 찾아보세요." : "더 넓게 찾아보거나 아래에서 작가나 제목으로 찾아보세요.") : nil
         if found.isMissingDetails { isWide = false }
+        return !found.isMissingDetails
     }
 
     private func search() async {
@@ -109,11 +114,42 @@ private struct WorkRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(work.fullTitle).font(.subheadline.bold())
                     if !work.caption.isEmpty { Text(work.caption).font(.caption).foregroundStyle(.secondary) }
-                    if work.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption).foregroundStyle(.secondary) }
+                    WorkHint(work: work)
                     if isCurrent { Text("지금 고른 작품").font(.caption.bold()).foregroundStyle(Theme.accent) }
                 }
             }
         }
+    }
+}
+
+/// 얼마나 닮았는지 알려 주는 한 줄
+struct WorkHint: View {
+    let work: CatalogWork
+    var body: some View {
+        if work.isDistant { Text("조금 비슷한 그림").font(.caption).foregroundStyle(.secondary) } else if work.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption).foregroundStyle(.secondary) }
+    }
+}
+
+/// 비슷한 그림을 옆으로 늘어놓습니다. 누르면 확인 화면을 엽니다.
+struct WorkStrip: View {
+    let works: [CatalogWork]
+    let onOpen: (CatalogWork) -> Void
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(works) { work in
+                    Button { onOpen(work) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            WorkPicture(work: work, isLarge: false).frame(width: 84, height: 84).clipped()
+                            Text(work.title).font(.caption).lineLimit(2).multilineTextAlignment(.leading)
+                        }
+                        .frame(width: 84, alignment: .leading)
+                    }
+                    .accessibilityLabel("\(work.title) 확인하기")
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
     }
 }
 

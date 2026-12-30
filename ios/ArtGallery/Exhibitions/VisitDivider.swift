@@ -85,7 +85,8 @@ extension DraftGroups {
             let parsed = door == nil ? LabelParser.parse(label) : ParsedLabel()
             let art = unit.first { $0.kind == .art }
             // 어느 작품인지는 몰라도 후보가 모두 같은 작가면 작가는 믿습니다.
-            let guess = art.flatMap { $0.candidates.count > 1 && Set($0.candidates.map(\.artist)).count == 1 ? $0.candidates[0].artist : nil } ?? ""
+            let close = art?.candidates.prefix(4).filter { !$0.isDistant } ?? []
+            let guess = close.count > 1 && Set(close.map(\.artist)).count == 1 ? close[0].artist : ""
             var photo = clues.photo(takenAt: unit[0].takenAt, work: art?.chosen, artist: parsed.artist.isEmpty ? guess : parsed.artist, year: parsed.year, label: label, showIDs: options.map(\.id))
             if let door {
                 let readings = posters[door.id]?.filter(\.isSure) ?? []

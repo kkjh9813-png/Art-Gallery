@@ -59,6 +59,7 @@ struct ArtworkDetailView: View {
             case .photo: if let current { PhotoManageView(photo: current) }
             }
         }
+        .task { await writer.suggest(for: artwork) }
         .deleteRecords($deleting) { dismiss() }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("확인") {} }
         .onDisappear { try? context.save() }
@@ -101,7 +102,7 @@ struct ArtworkDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(artwork.displayTitle).font(.title2.bold()).textSelection(.enabled)
                 if !artwork.artist.isEmpty {
-                    NavigationLink(value: Route.artist(artwork.artist)) { HStack(spacing: 4) { Text(artwork.artist); Image(systemName: "chevron.right").font(.caption) } }
+                    NavigationLink(value: Route.artist(artwork.artist)) { HStack(spacing: 4) { Text(artwork.artistName).multilineTextAlignment(.leading); Image(systemName: "chevron.right").font(.caption) } }
                 }
                 Button(artwork.catalogID.isEmpty ? "작품 찾기" : "작품 확인·바꾸기") { openFinder() }.font(.subheadline).padding(.top, 4)
             }
@@ -145,17 +146,18 @@ struct ArtworkDetailView: View {
         if !isWriting, writer.offline.contains(artwork.uuid) { Text("작품 정보를 받지 못했어요. 인터넷을 확인하고 잠시 뒤 다시 해 주세요.").font(.subheadline).foregroundStyle(.secondary) }
         if artwork.catalogID.isEmpty, !isWriting, let guesses = writer.guesses[artwork.uuid], !guesses.isEmpty || artwork.title.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text(guesses.isEmpty ? "비슷한 작품을 찾지 못했어요. 「작품 찾기」에서 더 넓게 찾거나 작가 이름으로 찾아보세요." : "혹시 이 작품인가요? 누르면 그림과 설명을 보여 드려요.").font(.subheadline).foregroundStyle(.secondary)
-                ForEach(guesses) { work in
+                Text(guesses.isEmpty ? "비슷한 작품을 찾지 못했어요. 「작품 찾기」에서 더 넓게 찾거나 작가 이름으로 찾아보세요." : "이 그림이거나 그 일부인가요? 누르면 그림과 설명을 보여 드려요.").font(.subheadline).foregroundStyle(.secondary)
+                ForEach(guesses.prefix(4)) { work in
                     Button { startWork = work; sheet = .finder } label: {
                         HStack(spacing: 12) {
                             WorkPicture(work: work, isLarge: false).frame(width: 56, height: 56).clipped()
-                            VStack(alignment: .leading) { Text(work.fullTitle).bold(); if !work.caption.isEmpty { Text(work.caption).font(.caption) }; if work.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption) } }
+                            VStack(alignment: .leading) { Text(work.fullTitle).bold(); if !work.caption.isEmpty { Text(work.caption).font(.caption) }; WorkHint(work: work) }
                         }
                         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
                 }
+                if guesses.count > 4 { Button("비슷한 그림 더 보기") { openFinder() }.font(.subheadline) }
             }
         }
         if !artwork.about.isEmpty {

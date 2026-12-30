@@ -7,6 +7,8 @@ struct DraftRow<Move: View>: View {
     let timeZoneID: String?
     /// 작품 확인·바꾸기 화면을 엽니다.
     let onFind: () -> Void
+    /// 비슷한 그림 하나의 확인 화면을 바로 엽니다.
+    let onOpen: (CatalogWork) -> Void
     @ViewBuilder let move: Move
 
     var body: some View {
@@ -20,6 +22,7 @@ struct DraftRow<Move: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Toggle("넣기", isOn: $draft.isIncluded).labelsHidden()
             }
+            if draft.kind == .art, draft.chosen == nil, draft.isIncluded, !draft.candidates.isEmpty { WorkStrip(works: Array(draft.candidates.prefix(4)), onOpen: onOpen) }
             if draft.needsCheck || !draft.reason.isEmpty {
                 HStack {
                     SplitReason(reason: draft.reason, needsCheck: draft.needsCheck)
@@ -45,8 +48,8 @@ struct DraftRow<Move: View>: View {
                     if chosen.isPart { Text("이 그림의 일부를 찍은 사진 같아요").font(.caption).foregroundStyle(.secondary) }
                     Text(draft.isConfirmed ? "확인했어요 · 바꾸기" : "자동으로 찾았어요 · 확인하기").font(.caption)
                 } else {
-                    Text(draft.candidates.isEmpty ? "작품 찾기" : "비슷한 작품 \(draft.candidates.count)개 보기").font(.subheadline.bold())
-                    Text(draft.isMissingDetails ? "작품 정보를 받지 못했어요. 눌러서 다시 찾아보세요." : draft.candidates.isEmpty ? "명판이 있으면 제목은 저장할 때 읽어요" : "눌러서 그림을 보고 골라 주세요").font(.caption).foregroundStyle(.secondary)
+                    Text(draft.candidates.isEmpty ? "작품 찾기" : "이 그림이거나 그 일부인가요?").font(.subheadline.bold())
+                    Text(draft.isMissingDetails ? "작품 정보를 받지 못했어요. 눌러서 다시 찾아보세요." : draft.candidates.isEmpty ? "명판이 있으면 제목은 저장할 때 읽어요" : "그림을 누르면 확인하고, 여기를 누르면 더 찾아봐요").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .multilineTextAlignment(.leading).lineLimit(3)

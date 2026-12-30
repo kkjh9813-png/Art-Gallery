@@ -20,7 +20,7 @@ struct ArtistDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if !id.isEmpty, !names.other.isEmpty { Text(names.other).foregroundStyle(.secondary) }
+                    if !id.isEmpty { Text(directory.fullName(name)).font(.title2.bold()).textSelection(.enabled) }
                     Text("작품 \(artworks.count)점").font(.subheadline)
                 }
                 if let article {
@@ -38,7 +38,7 @@ struct ArtistDetailView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding()
         }
-        .navigationTitle(id.isEmpty ? "작가를 모르는 작품" : names.main)
+        .navigationTitle(id.isEmpty ? "작가를 모르는 작품" : names.main).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
                 Button("작품 모두 지우기", systemImage: "trash", role: .destructive) { deleting = DeleteRequest(title: "이 작가의 작품을", artworks: artworks) }

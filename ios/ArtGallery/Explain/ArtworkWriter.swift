@@ -34,6 +34,13 @@ final class ArtworkWriter {
         Task { await run() }
     }
 
+    /// 어떤 작품인지 모르는 작품을 열었을 때, 이미 받아 둔 그림과 비교해 비슷한 것을 보여 줍니다. 제목은 바꾸지 않습니다.
+    func suggest(for artwork: Artwork) async {
+        guard artwork.catalogID.isEmpty, artwork.title.isEmpty, guesses[artwork.uuid] == nil, current != artwork.uuid, let preview = artwork.cover?.preview else { return }
+        let id = artwork.uuid, found = await ArtworkCatalog.shared.identify(preview)
+        if !found.candidates.isEmpty, guesses[id] == nil, artwork.modelContext != nil, artwork.catalogID.isEmpty { guesses[id] = found.candidates }
+    }
+
     /// 후보 중 하나를 고르면 정보를 채우고 설명을 씁니다.
     func choose(_ work: CatalogWork, for artwork: Artwork) {
         guesses[artwork.uuid] = nil

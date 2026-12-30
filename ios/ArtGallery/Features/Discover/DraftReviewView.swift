@@ -23,6 +23,7 @@ struct DraftReviewView: View {
     @State private var errorMessage: String?
     /// 어떤 작품인지 고르고 있는 사진
     @State private var finding: DraftPhoto?
+    @State private var startWork: CatalogWork?
     @State private var isSelecting = false
     @State private var selected: Set<UUID> = []
 
@@ -46,7 +47,7 @@ struct DraftReviewView: View {
             }
             .safeAreaInset(edge: .bottom) { if isSelecting, step == nil { moveBar } }
             .sheet(item: $finding) { photo in
-                WorkFinderView(preview: photo.preview, near: group(of: photo.id)?.location.museum?.coordinate, candidates: photo.candidates, currentID: photo.chosen?.id ?? "") { work in
+                WorkFinderView(preview: photo.preview, near: group(of: photo.id)?.location.museum?.coordinate, candidates: photo.candidates, currentID: photo.chosen?.id ?? "", start: startWork) { work in
                     change(photo.id) { $0.chosen = work; $0.isConfirmed = true; if !$0.candidates.contains(where: { $0.id == work.id }) { $0.candidates.insert(work, at: 0) } }
                 } onClear: { change(photo.id) { $0.chosen = nil; $0.isConfirmed = false } }
             }
@@ -76,7 +77,7 @@ struct DraftReviewView: View {
                                 }
                                 .buttonStyle(.borderless).accessibilityLabel(selected.contains(draft.id) ? "고름" : "고르기")
                             }
-                            DraftRow(draft: $draft, timeZoneID: group.location.museum?.timeZoneID, onFind: { finding = draft }) { moveMenu(draft.id, in: group) }
+                            DraftRow(draft: $draft, timeZoneID: group.location.museum?.timeZoneID, onFind: { startWork = nil; finding = draft }, onOpen: { startWork = $0; finding = draft }) { moveMenu(draft.id, in: group) }
                         }
                     }
                     if number > 1 { Button("위 묶음과 합치기", systemImage: "arrow.up.to.line") { DraftGroups.mergeWithPrevious(&groups, group.id) } }

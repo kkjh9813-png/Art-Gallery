@@ -45,15 +45,13 @@ public enum Wikidata {
         func label(_ from: String, _ name: String) -> String {
             "OPTIONAL { \(from) . OPTIONAL { ?x\(name) rdfs:label ?k\(name) FILTER(LANG(?k\(name))=\"ko\") } OPTIONAL { ?x\(name) rdfs:label ?e\(name) FILTER(LANG(?e\(name)) IN (\"en\",\"mul\")) } }"
         }
-        // 여러 값이 서로 곱해져 느려지지 않도록 제목과 언어는 따로 모읍니다.
-        func gather(_ name: String, _ value: String, _ pattern: String) -> String {
-            "OPTIONAL { SELECT ?i (GROUP_CONCAT(DISTINCT \(value); separator=\"\\n\") AS ?\(name)) WHERE { VALUES ?i { \(list) } \(pattern) } GROUP BY ?i }"
-        }
+        func gather(_ name: String, _ value: String, _ pattern: String) -> String { Self.gather(name, value, pattern, for: list) }
         let wanted = languages.map { "\"\($0)\"" }.joined(separator: ",")
         return url("""
             SELECT ?i (SAMPLE(?k) AS ?ko) (SAMPLE(?e) AS ?en) (SAMPLE(?x) AS ?any) (SAMPLE(?kA) AS ?artist) (SAMPLE(?eA) AS ?artistEN) (SAMPLE(?t) AS ?date) (SAMPLE(?pr) AS ?precision)
             (GROUP_CONCAT(DISTINCT ?kM; separator="|") AS ?medium) (SAMPLE(?kS) AS ?movement) (SAMPLE(?kC) AS ?collection) (SAMPLE(?eC) AS ?collectionEN) (SAMPLE(?kw) AS ?kowiki) (SAMPLE(?ew) AS ?enwiki)
-            (SAMPLE(?p) AS ?img) (SAMPLE(?ka) AS ?koArtist) (SAMPLE(?ea) AS ?enArtist) (SAMPLE(?ls) AS ?labels) (SAMPLE(?ts) AS ?titles) (SAMPLE(?ns) AS ?native) (SAMPLE(?ss) AS ?spoken) WHERE {
+            (SAMPLE(?p) AS ?img) (SAMPLE(?ka) AS ?koArtist) (SAMPLE(?ea) AS ?enArtist) (SAMPLE(?ls) AS ?labels) (SAMPLE(?ts) AS ?titles) (SAMPLE(?ns) AS ?native) (SAMPLE(?ss) AS ?spoken)
+            (SAMPLE(?al) AS ?artistLabels) (SAMPLE(?av) AS ?artistNames) (SAMPLE(?cn) AS ?creators) WHERE {
             VALUES ?i { \(list) }
             OPTIONAL { ?i rdfs:label ?k FILTER(LANG(?k)="ko") } OPTIONAL { ?i rdfs:label ?e FILTER(LANG(?e)="en") }
             OPTIONAL { ?i rdfs:label ?x FILTER(LANG(?x) IN ("mul","fr","de","it","es","nl")) }
@@ -66,11 +64,19 @@ public enum Wikidata {
             \(gather("ts", "CONCAT(LANG(?t1),\":\",?t1)", "?i wdt:P1476 ?t1"))
             \(gather("ns", "?n1", "?i wdt:P170/wdt:P103/wdt:P218 ?n1"))
             \(gather("ss", "?s1", "?i wdt:P170/wdt:P1412/wdt:P218 ?s1"))
+            \(gather("al", "CONCAT(LANG(?l2),\":\",?l2)", "?i wdt:P170/rdfs:label ?l2 FILTER(LANG(?l2) IN (\(wanted)))"))
+            \(gather("av", "CONCAT(LANG(?v1),\":\",?v1)", "?i wdt:P170/wdt:P1559 ?v1"))
+            \(gather("cn", "STR(?c1)", "?i wdt:P170 ?c1"))
             } GROUP BY ?i
             """)
     }
 
-    /// 작가가 쓰던 언어의 제목. 모르면 빈칸
+    /// 여러 값이 서로 곱해져 느려지지 않도록 이름과 언어는 따로 모읍니다.
+    private static func gather(_ name: String, _ value: String, _ pattern: String, for list: String) -> String {
+        "OPTIONAL { SELECT ?i (GROUP_CONCAT(DISTINCT \(value); separator=\"\\n\") AS ?\(name)) WHERE { VALUES ?i { \(list) } \(pattern) } GROUP BY ?i }"
+    }
+
+    /// 작가가 쓰던 언어의 제목(작가 이름에도 씁니다). 모르면 빈칸
     static func originalTitle(labels: String, titles: String, native: String, spoken: String) -> String {
         func pairs(_ text: String) -> [(code: String, text: String)] {
             text.split(separator: "\n").compactMap { line in
@@ -101,6 +107,31 @@ public enum Wikidata {
 
     public static func decodeArtists(_ data: Data) throws -> [CatalogArtist] {
         try rows(data).map { row in CatalogArtist(id: last(row["a"]), names: [row["ko"], row["en"]].compactMap { $0 }.filter { !$0.isEmpty }) }.filter { isID($0.id) && !$0.names.isEmpty }
+    }
+
+    /// 작가들의 한국어·원어·영어 이름
+    public static func artistNamesURL(_ ids: [String]) -> URL? {
+        let list = ids.filter(isID).map { "wd:\($0)" }.joined(separator: " ")
+        guard !list.isEmpty else { return nil }
+        let wanted = (languages + ["ko", "mul"]).map { "\"\($0)\"" }.joined(separator: ",")
+        return url("""
+            SELECT ?i (SAMPLE(?al) AS ?labels) (SAMPLE(?av) AS ?names) (SAMPLE(?ns) AS ?native) (SAMPLE(?ss) AS ?spoken) WHERE { VALUES ?i { \(list) }
+            \(gather("al", "CONCAT(LANG(?l2),\":\",?l2)", "?i rdfs:label ?l2 FILTER(LANG(?l2) IN (\(wanted)))", for: list))
+            \(gather("av", "CONCAT(LANG(?v1),\":\",?v1)", "?i wdt:P1559 ?v1", for: list))
+            \(gather("ns", "?n1", "?i wdt:P103/wdt:P218 ?n1", for: list))
+            \(gather("ss", "?s1", "?i wdt:P1412/wdt:P218 ?s1", for: list))
+            } GROUP BY ?i
+            """)
+    }
+
+    public static func decodeArtistNames(_ data: Data) throws -> [CatalogArtist] {
+        try rows(data).compactMap { row in
+            let labels = row["labels"] ?? ""
+            func label(_ code: String) -> String { labels.split(separator: "\n").first { $0.hasPrefix(code + ":") }.map { String($0.dropFirst(code.count + 1)) } ?? "" }
+            let native = originalTitle(labels: labels, titles: row["names"] ?? "", native: row["native"] ?? "", spoken: row["spoken"] ?? "")
+            let names = [label("ko"), native, label("mul"), label("en")].filter { !$0.isEmpty }
+            return names.isEmpty ? nil : CatalogArtist(id: last(row["i"]), names: names)
+        }
     }
 
     /// 특별전 작가의 작품. 다른 미술관에서 빌려 온 작품도 알아보려고 소장처를 가리지 않습니다.
@@ -219,7 +250,10 @@ public enum Wikidata {
                                year: year(text("date"), precision: Int(text("precision")) ?? 0), medium: medium, movement: text("movement"),
                                collection: text("collection", "collectionEN"), language: !ko.isEmpty ? "ko" : !en.isEmpty ? "en" : "",
                                article: (ko.isEmpty ? en : ko).replacingOccurrences(of: "_", with: " "))
-            work.artistOriginal = text("artistEN")
+            if text("creators").split(separator: "\n").count < 2 { // 여럿이면 서로 다른 사람의 이름이 짝지어질 수 있어 비워 둡니다.
+                work.artistOriginal = text("artistEN")
+                work.artistNative = originalTitle(labels: text("artistLabels"), titles: text("artistNames"), native: text("native"), spoken: text("spoken"))
+            }
             work.englishTitle = english
             work.image = last(row["img"])
             work.artistLanguage = !koArtist.isEmpty ? "ko" : !enArtist.isEmpty ? "en" : ""

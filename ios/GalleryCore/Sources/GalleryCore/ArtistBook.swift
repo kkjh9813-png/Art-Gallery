@@ -37,6 +37,13 @@ public struct ArtistBook: Sendable {
         return (main, all.first { !Self.isKorean($0) && $0 != main } ?? "")
     }
 
+    /// "원어 (한국어)". 모르는 작가면 적힌 그대로
+    public func fullName(of name: String) -> String {
+        guard !Self.isUnknown(Self.tidy(name)), person(Self.tidy(name)) != nil else { return name }
+        let names = names(of: name)
+        return CatalogWork.fullName(names.main, original: names.other)
+    }
+
     private func person(_ name: String) -> Int? {
         if let same = byName[Self.key(name)] { return same }
         // 성만 적었거나 이름 일부가 빠진 표기. 후보가 한 사람뿐일 때만 믿습니다.

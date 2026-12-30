@@ -44,6 +44,7 @@ enum DemoData {
             draft.chosen = work
             draft.reason = reason
             draft.needsCheck = check
+            if work == nil { draft.candidates = works }
             return draft
         }
         var special = LocationChoice(museum: museum)
@@ -54,22 +55,27 @@ enum DemoData {
         return [DraftGroup(location: special, drafts: [draft(0, .systemPink, works[0], "전시회 이름에 있는 작가의 작품"), draft(3, .systemOrange, nil, "앞뒤에 찍은 사진을 따라 나눔", check: true)]),
                 DraftGroup(location: permanent, drafts: [draft(40, .systemIndigo, works[2], "전시회 이름에 없는 작가의 작품")])]
     }
-    static var opensSheet: Bool { isRequested && ["confirm", "finder", "divide"].contains(UserDefaults.standard.string(forKey: "tab")) }
+    static var opensSheet: Bool { isRequested && ["confirm", "finder", "divide", "artist"].contains(UserDefaults.standard.string(forKey: "tab")) }
     struct SheetView: View {
         @Query private var shows: [Exhibition]
         var body: some View {
             let tab = UserDefaults.standard.string(forKey: "tab")
             if tab == "divide" {
                 if let show = shows.first { VisitSplitView(show: show) }
+            } else if tab == "artist" {
+                NavigationStack { ArtistDetailView(name: "오귀스트 르누아르").galleryDestinations() }
             } else {
                 WorkFinderView(preview: DemoData.picture(.systemPink), near: nil, candidates: DemoData.works, currentID: "Q1118456", start: tab == "confirm" ? DemoData.works[0] : nil) { _ in } onClear: {}
             }
         }
     }
-    /// 방문 화면을 작가별·지우기로 열어 보기(-tab artists, erase)
-    static var visitsMode: VisitsView.Mode { UserDefaults.standard.string(forKey: "tab") == "artists" ? .artist : .date }
+    /// 방문 화면을 작가별·지우기로 열어 보기(-tab artists, erase, remove)
+    static var visitsMode: VisitsView.Mode {
+        switch UserDefaults.standard.string(forKey: "tab") { case "artists": .artist; case "remove": .exhibition; default: .date }
+    }
     static var selectsVisits: Bool { UserDefaults.standard.string(forKey: "tab") == "erase" }
-    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working", "split"].contains($0) ? "discover" : $0 == "mapplace" ? "map" : ["artists", "erase"].contains($0) ? "visits" : $0) } ?? .library }
+    static var asksDelete: Bool { UserDefaults.standard.string(forKey: "tab") == "remove" }
+    static var startTab: AppTab { UserDefaults.standard.string(forKey: "tab").flatMap { AppTab(rawValue: ["review", "working", "split"].contains($0) ? "discover" : $0 == "mapplace" ? "map" : ["artists", "erase", "remove"].contains($0) ? "visits" : $0) } ?? .library }
 
     @MainActor static func fillIfRequested(_ container: ModelContainer) {
         guard isRequested else { return }
@@ -83,7 +89,7 @@ enum DemoData {
         let show = Exhibition(title: "빛을 그린 사람들", startDate: day.addingTimeInterval(-86_400 * 30), endDate: day.addingTimeInterval(86_400 * 60), place: orsay)
         context.insert(show)
         let samples: [(String, String, UIColor, Place, Exhibition?)] = [
-            ("시험용 작품 하나", "홍길동", .systemIndigo, orsay, show), ("시험용 작품 둘", "홍길동", .brown, orsay, nil), ("시험용 작품 셋", "", .systemTeal, leeum, nil),
+            ("시험용 작품 하나", "홍길동", .systemIndigo, orsay, show), ("시험용 작품 둘", "오귀스트 르누아르", .brown, orsay, nil), ("시험용 작품 셋", "", .systemTeal, leeum, nil),
         ]
         for (index, sample) in samples.enumerated() {
             let artwork = Artwork(takenAt: day.addingTimeInterval(Double(index) * 500), place: sample.3, exhibition: sample.4)
@@ -118,6 +124,7 @@ enum DemoData {
     static let opensSheet = false
     static let visitsMode = VisitsView.Mode.date
     static let selectsVisits = false
+    static let asksDelete = false
     struct SheetView: View { var body: some View { EmptyView() } }
     static let startTab = AppTab.library
     static func fillIfRequested(_ container: ModelContainer) {}

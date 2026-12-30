@@ -21,6 +21,10 @@ actor ArtworkCatalog {
         var id: String
         var distance: Float
         var isPart: Bool
+        /// 많이 닮지는 않았지만 참고로 보여 줄 것인지
+        var isDistant = false
+        /// 가운데를 좁혀 보고 더한 후보인지. 자동으로 정하는 데는 쓰지 않습니다.
+        var isExtra = false
     }
 
     typealias Fetch = @Sendable (URL) async throws -> Data
@@ -33,7 +37,8 @@ actor ArtworkCatalog {
     static let strictLimit: Float = 0.6
     static let gap: Float = 0.1        // 두 번째 후보와 이만큼은 벌어져야 믿음
     static let looseLimit: Float = 0.9 // 후보로 보여 줄 최대 거리
-    static let wideLimit: Float = 1.0  // "더 넓게 찾기"에서 보여 줄 최대 거리
+    static let wideLimit: Float = 1.0  // 참고로 보여 줄 최대 거리
+    static let shown = 8               // 보여 줄 후보의 수
 
     /// 그림을 받는 데 쓰는 최대 시간. 다 못 받으면 받은 것까지만 비교하고, 나머지는 다음에 이어서 받습니다.
     static let maxSeconds: TimeInterval = 240
@@ -190,28 +195,57 @@ actor ArtworkCatalog {
         return items
     }
 
+    /// 작가들의 한국어·원어·영어 이름(받아 둔 것은 다시 받지 않습니다)
+    func names(of ids: [String]) async -> [CatalogArtist] {
+        guard Self.isOn, !ids.isEmpty else { return [] }
+        var known: [String: CatalogArtist] = store.load("names") ?? [:]
+        let missing = ids.filter { known[$0] == nil }, started = clearCount
+        for start in stride(from: 0, to: missing.count, by: 40) {
+            guard let url = Wikidata.artistNamesURL(Array(missing[start..<min(start + 40, missing.count)])), let data = try? await fetch(url), started == clearCount,
+                  let artists = try? Wikidata.decodeArtistNames(data) else { break }
+            for artist in artists { known[artist.id] = artist }
+            store.save(known, as: "names")
+        }
+        return ids.compactMap { known[$0] }
+    }
+
     // MARK: 찾기
 
-    func identify(_ preview: Data, strict: Bool = false, isWide: Bool = false) async -> Found {
-        await found(from: near(preview, isWide: isWide), strict: strict)
+    func identify(_ preview: Data, strict: Bool = false) async -> Found {
+        await found(from: near(preview), strict: strict)
     }
 
     /// 비슷한 그림을 가까운 순서로. 제목 등은 found에서 가져옵니다(여러 장이면 works로 한꺼번에 받아 두면 빠릅니다).
-    func near(_ preview: Data, isWide: Bool = false) async -> [Near] {
+    func near(_ preview: Data) async -> [Near] {
         guard Self.isOn else { return [] }
         if known == nil { known = store.works() }
         guard let known, !known.isEmpty, let image = UIImage(data: preview)?.cgImage else { return [] }
         let describe = describe
         guard let queries = try? await VisionQueue.run({ ArtworkMatcher.queryVectors(of: image, describe: describe) }) else { return [] }
-        let all = known.map { (id: $0.key, match: ArtworkMatcher.compare(queries, to: $0.value)) }.sorted { $0.match.distance < $1.match.distance }
-        return all.prefix(isWide ? 10 : 4).filter { $0.match.distance < (isWide ? Self.wideLimit : Self.looseLimit) }.map { Near(id: $0.id, distance: $0.match.distance, isPart: $0.match.isPart) }
+        func rank(_ queries: [ArtworkMatcher.Vector]) -> [Near] {
+            let all = known.map { (id: $0.key, match: ArtworkMatcher.compare(queries, to: $0.value)) }.sorted { $0.match.distance < $1.match.distance }
+            return all.prefix(Self.shown).filter { $0.match.distance < Self.wideLimit }
+                .map { Near(id: $0.id, distance: $0.match.distance, isPart: $0.match.isPart, isDistant: $0.match.distance >= Self.looseLimit) }
+        }
+        let first = rank(queries)
+        guard !confidentMatch(first.map(\.distance), limit: Self.strictLimit, gap: Self.gap),
+              let focus = try? await VisionQueue.run({ ArtworkMatcher.focusVectors(of: image, describe: describe) }), !focus.isEmpty else { return first }
+        // 많이 닮은 넷은 그대로 앞에 두고, 가운데를 좁혀 보았을 때 닮은 그림을 그 뒤에 더합니다.
+        let head = first.prefix(4).filter { !$0.isDistant }, extra = rank(focus).filter { new in !head.contains { $0.id == new.id } }.prefix(4).map { new -> Near in var new = new; new.isExtra = true; return new }
+        let rest = first.dropFirst(head.count).filter { old in !extra.contains { $0.id == old.id } }
+        return Array((head + extra + rest).prefix(Self.shown))
     }
 
     func found(from near: [Near], strict: Bool = false) async -> Found {
         guard !near.isEmpty else { return Found() }
-        let parts = Set(near.filter(\.isPart).map(\.id))
-        let works = await works(near.map(\.id)).map { work in var work = work; work.isPart = parts.contains(work.id); return work }
-        let isSure = confidentMatch(near.map(\.distance), limit: strict ? Self.strictLimit : Self.limit, gap: Self.gap)
+        let matches = Dictionary(near.map { ($0.id, $0) }) { first, _ in first }
+        let works = await works(near.map(\.id)).map { work in
+            var work = work
+            work.isPart = matches[work.id]?.isPart == true
+            work.isDistant = matches[work.id]?.isDistant == true
+            return work
+        }
+        let isSure = !near[0].isExtra && confidentMatch(near.filter { !$0.isExtra }.prefix(4).map(\.distance), limit: strict ? Self.strictLimit : Self.limit, gap: Self.gap)
         return Found(best: isSure ? works.first { $0.id == near[0].id } : nil, candidates: works, isMissingDetails: works.isEmpty)
     }
 
