@@ -26,6 +26,7 @@ enum DemoData {
         func make(_ id: String, _ title: String, _ original: String, _ artist: String, _ year: String, _ image: String, part: Bool = false) -> CatalogWork {
             var work = CatalogWork(id: id, title: title, originalTitle: original, artist: artist, year: year, medium: "캔버스에 유채", movement: "인상주의", collection: "오르세 미술관")
             work.image = image
+            work.artistNative = artist.hasSuffix("고흐") ? "Vincent van Gogh" : "Auguste Renoir"
             work.isPart = part
             return work
         }
@@ -52,7 +53,7 @@ enum DemoData {
         special.show = .found(special.found[0])
         var permanent = special
         permanent.makePermanent()
-        return [DraftGroup(location: special, drafts: [draft(0, .systemPink, works[0], "전시회 이름에 있는 작가의 작품"), draft(3, .systemOrange, nil, "앞뒤에 찍은 사진을 따라 나눔", check: true)]),
+        return [DraftGroup(location: special, drafts: [draft(0, .systemOrange, nil, "앞뒤에 찍은 사진을 따라 나눔", check: true), draft(3, .systemPink, works[0], "전시회 이름에 있는 작가의 작품")]),
                 DraftGroup(location: permanent, drafts: [draft(40, .systemIndigo, works[2], "전시회 이름에 없는 작가의 작품")])]
     }
     static var opensSheet: Bool { isRequested && ["confirm", "finder", "divide", "artist"].contains(UserDefaults.standard.string(forKey: "tab")) }

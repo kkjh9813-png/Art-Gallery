@@ -32,7 +32,7 @@ jobs:
   test:
     if: ${{ !github.event.repository.private && inputs.job != '설치 파일만' }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 70 # 느린 맥에서는 화면 캡처까지 한 시간 가까이 걸립니다.
     defaults:
       run:
         working-directory: ios
@@ -88,7 +88,7 @@ jobs:
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             # 느린 맥에서는 첫 화면이 늦게 뜹니다. 하얀 화면이면 더 기다리고, 끝내 안 뜨면 실패로 봅니다.
             # 사진 추가 화면은 그림을 다 받고(최대 3분) 확인 화면이 뜰 때까지 기다립니다. 진행 중인 화면은 크기가 작습니다.
-            WAIT=5; [[ $tab = map* || $tab = divide ]] && WAIT=20; [[ $tab = confirm || $tab = finder || $tab = split || $tab = artist* ]] && WAIT=12; [ $tab = review ] && WAIT=25
+            WAIT=5; [[ $tab = map* || $tab = divide ]] && WAIT=20; [[ $tab = confirm || $tab = finder || $tab = split || $tab = artists ]] && WAIT=12; [[ $tab = artist || $tab = remove ]] && WAIT=25; [ $tab = review ] && WAIT=25
             NEED=$([ $tab = review ] && echo 18500 || echo 14000)
             for try in $(seq 1 $([ $tab = review ] && echo 30 || echo 8)); do
               sleep $WAIT
@@ -127,7 +127,11 @@ jobs:
         run: bash .github/pick-xcode.sh
       - name: 아이폰용 앱 파일(IPA) 만들기
         run: |
+          # 15분이 넘으면 무엇을 하다 멈췄는지 남깁니다.
+          (sleep 900; echo "아직 안 끝남"; ps -Ao pcpu,etime,command -r | cut -c1-400 | head -8; tail -5 build.log | cut -c1-600; sample "$(pgrep -n swift-frontend)" 3 -mayDie 2>/dev/null | grep -vE '^ *$' | cut -c1-200 | head -120) &
+          WATCH=$!
           bash archive.sh
+          pkill -P $WATCH || true; kill $WATCH 2>/dev/null || true
           APP=release.xcarchive/Products/Applications/ArtGallery.app
           mkdir Payload && cp -R "$APP" Payload/ && zip -qry ArtGallery.ipa Payload
           file "$APP/ArtGallery"
