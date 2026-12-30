@@ -45,7 +45,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("작품 정보 자동으로 찾기", isOn: $lookUp)
-                } footer: { Text("위키데이터·위키백과·위키미디어 공용에서 작품 목록과 작은 그림을 받아, 내 사진과 이 아이폰 안에서 비교합니다. 미술관마다 처음 한 번 10~30MB쯤 받고, 「더 넓게 찾아보기」를 누르면 더 받습니다. 내 사진은 보내지 않습니다.") }
+                } footer: { Text("위키데이터·위키백과·위키미디어 공용에서 작품 목록과 작은 그림을 받아, 내 사진과 이 아이폰 안에서 비교합니다. 미술관마다 처음 한 번 10~30MB쯤 받고, 「작품 찾기」에서 닮은 그림이 없거나 「더 넓게 찾아보기」를 누르면 더 받습니다. 내 사진은 보내지 않습니다.") }
 
                 Section {
                     LabeledContent("받아 둔 미술관 자료", value: catalogSize.formatted(.byteCount(style: .file)))
