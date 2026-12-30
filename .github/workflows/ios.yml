@@ -88,7 +88,7 @@ jobs:
             xcrun simctl launch --terminate-running-process "$DEVICE" com.example.artgallery -demo -tab $tab
             # 느린 맥에서는 첫 화면이 늦게 뜹니다. 하얀 화면이면 더 기다리고, 끝내 안 뜨면 실패로 봅니다.
             # 사진 추가 화면은 그림을 다 받고(최대 3분) 확인 화면이 뜰 때까지 기다립니다. 진행 중인 화면은 크기가 작습니다.
-            WAIT=5; [[ $tab = map* || $tab = divide ]] && WAIT=20; [[ $tab = confirm || $tab = finder || $tab = split || $tab = artists ]] && WAIT=12; [[ $tab = artist || $tab = remove ]] && WAIT=25; [ $tab = review ] && WAIT=25
+            WAIT=5; [[ $tab = map* || $tab = divide ]] && WAIT=20; [[ $tab = split || $tab = artists ]] && WAIT=12; [[ $tab = confirm || $tab = finder || $tab = artist || $tab = remove ]] && WAIT=25; [ $tab = review ] && WAIT=25
             NEED=$([ $tab = review ] && echo 18500 || echo 14000)
             for try in $(seq 1 $([ $tab = review ] && echo 30 || echo 8)); do
               sleep $WAIT
