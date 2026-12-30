@@ -117,6 +117,9 @@ actor ScanWorker {
     /// 사진 한 장을 보고 종류와 전시물인지를 정합니다. 시험에서는 정해 둔 답으로 바꿔 끼웁니다.
     typealias Look = @Sendable (CGImage, _ isInMuseum: Bool) throws -> (kind: PhotoKind, isArt: Bool)
 
+    /// 지운 기록의 사진이 언제 어디서 찍은 것인지 사진 보관함에서 읽습니다. 시험에서는 정해 둔 답으로 바꿔 끼웁니다.
+    typealias Find = @Sendable ([String]) -> [String: PhotoShot]
+
     func scan(again: Bool = false, look: @escaping Look = { try VisionAnalyzer.look(at: $0, isInMuseum: $1) }, report: @Sendable (ScanProgress) async -> Void) async throws {
         var assets: [String: PHAsset] = [:]
         var stamps: [AssetStamp] = []
@@ -202,13 +205,19 @@ actor ScanWorker {
     }
 
     /// 아직 저장하거나 넘기지 않은 방문을 제안합니다.
-    func suggestions() throws -> [VisitSuggestion] {
+    func suggestions(find: Find = { AssetLoader.shots($0) }) throws -> [VisitSuggestion] {
         let photos = try ModelContext(modelContainer).fetch(FetchDescriptor<ArtPhoto>()) // 화면에서 방금 바꾼 내용까지 읽으려고 새로 엽니다.
         let savedIDs = Set(photos.compactMap(\.localID))
         let savedPrints = Set(photos.compactMap(\.fingerprint)) // 기기를 바꿔 주소가 달라져도 다시 제안하지 않게
         var saved = Set<String>(), skipped = Set<String>(), scanned: [ScannedPhoto] = []
-        for record in try modelContext.fetch(FetchDescriptor<ScanRecord>()) {
-            guard var photo = record.scanned else { continue }
+        let records = try modelContext.fetch(FetchDescriptor<ScanRecord>())
+        // 지운 방문에서 사진이 더 발견돼도 다시 제안하지 않으려면, 그 방문이 언제 어디였는지를 알아야 합니다.
+        let shots = find(records.filter(\.isErased).map(\.assetID))
+        for record in records {
+            let erased = record.isErased ? shots[record.assetID].map {
+                ScannedPhoto(id: record.assetID, takenAt: $0.takenAt, coordinate: $0.coordinate, kind: PhotoKind(rawValue: record.kindRaw) ?? .art, looksLikeArt: record.looksLikeArt)
+            } : nil
+            guard var photo = record.scanned ?? erased else { continue }
             if savedIDs.contains(record.assetID) || PhotoFingerprint(takenAt: record.takenAt, width: record.width, height: record.height).map(savedPrints.contains) ?? false {
                 saved.insert(photo.id)
             } else if record.isDismissed { skipped.insert(photo.id) }
@@ -224,28 +233,30 @@ actor ScanWorker {
         try modelContext.save()
     }
 
-    /// 아직 분석하지 않은 사진이면 기록을 새로 만들어 둡니다.
+    /// 지운 기록의 사진: 주소와 종류, "넘김" 표시만 남기고 언제 어디서 찍었는지는 지웁니다. 아직 분석하지 않은 사진이면 새로 만들어 둡니다.
     func skip(_ photos: [RecordDeletion.Photo]) throws {
         let records = Dictionary(try modelContext.fetch(FetchDescriptor<ScanRecord>()).map { ($0.assetID, $0) }) { first, _ in first }
         for photo in photos {
             let record = records[photo.id] ?? ScanRecord(assetID: photo.id)
             if record.modelContext == nil { modelContext.insert(record) }
+            record.forget()
             record.isDismissed = true
-            guard record.takenAt == nil else { continue }
             record.version = Self.version
-            record.kindRaw = photo.kindRaw
-            record.looksLikeArt = photo.kindRaw != PhotoKind.label.rawValue
-            record.takenAt = photo.takenAt
-            record.latitude = photo.coordinate?.latitude
-            record.longitude = photo.coordinate?.longitude
-            record.width = photo.width
-            record.height = photo.height
+            record.kindRaw = photo.kind.rawValue
+            record.looksLikeArt = photo.kind != .label
         }
         try modelContext.save()
     }
 
-    func restoreDismissed() throws {
-        for record in try modelContext.fetch(FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.isDismissed })) { record.isDismissed = false }
+    func restoreDismissed(find: Find = { AssetLoader.shots($0) }) throws {
+        let records = try modelContext.fetch(FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.isDismissed }))
+        let shots = find(records.filter(\.isErased).map(\.assetID))
+        for record in records {
+            if record.isErased {
+                if let shot = shots[record.assetID] { record.fill(shot) } else { record.forget(); record.version = 0 } // 지금 볼 수 없으면 다음에 새로 봅니다.
+            }
+            record.isDismissed = false
+        }
         try modelContext.save()
     }
 }

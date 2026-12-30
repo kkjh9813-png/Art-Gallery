@@ -12,7 +12,9 @@ struct ArtworkDetailView: View {
     @State private var sheet: Sheet?
     @State private var startWork: CatalogWork?
     @State private var deleting: DeleteRequest?
+    @State private var deletesArtwork = false
     @Environment(ArtworkWriter.self) private var writer
+    @Environment(LibraryScanner.self) private var scanner
     private var isWriting: Bool { writer.current == artwork.uuid }
     @State private var message: String?
 
@@ -48,7 +50,7 @@ struct ArtworkDetailView: View {
                 .accessibilityLabel("더 보기")
             }
         }
-        .sheet(item: $sheet) { sheet in
+        .sheet(item: $sheet, onDismiss: { if deletesArtwork { deleteArtwork() } }) { sheet in
             switch sheet {
             case .edit: ArtworkEditView(artwork: artwork)
             case .wiki: WikipediaView(artwork: artwork)
@@ -56,7 +58,7 @@ struct ArtworkDetailView: View {
             case .finder:
                 WorkFinderView(preview: artwork.cover?.preview, near: artwork.place?.coordinate, candidates: writer.guesses[artwork.uuid] ?? [], currentID: artwork.catalogID,
                                query: artwork.catalogID.isEmpty ? artwork.artist : "", start: startWork) { writer.choose($0, for: artwork) } onClear: { artwork.forgetWork(); try? context.save() }
-            case .photo: if let current { PhotoManageView(photo: current) }
+            case .photo: if let current { PhotoManageView(photo: current) { deletesArtwork = true } }
             }
         }
         .task { await writer.suggest(for: artwork) }
@@ -208,6 +210,16 @@ struct ArtworkDetailView: View {
         ForEach(items, id: \.self) { item in
             HStack(alignment: .top, spacing: 10) { Rectangle().fill(Theme.accent).frame(width: 3); Text(item) }.fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// 하나뿐인 사진을 빼면서 작품까지 지우기로 했을 때
+    private func deleteArtwork() {
+        deletesArtwork = false
+        do {
+            let photos = try RecordDeletion.delete([artwork], in: context)
+            Task { await scanner.forget(photos) }
+            dismiss()
+        } catch { message = "지우지 못했어요. 저장 공간을 확인하고 다시 해 주세요." }
     }
 
     private func openFinder() {

@@ -2,7 +2,7 @@
 import SwiftUI
 
 struct ServiceKeySection: View {
-    @State private var hasKey = ServiceKey.load() != nil
+    @Binding var hasKey: Bool
     @State private var text = ""
     @State private var result: String?
     @State private var isChecking = false

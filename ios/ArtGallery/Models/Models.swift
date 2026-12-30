@@ -199,6 +199,14 @@ final class ArtPhoto {
     var fingerprint: PhotoFingerprint? { PhotoFingerprint(takenAt: takenAt, width: width, height: height) }
 }
 
+/// 사진 보관함에 적힌, 언제 어디서 찍었는지
+struct PhotoShot: Sendable {
+    var takenAt: Date
+    var coordinate: Coordinate?
+    var width: Int
+    var height: Int
+}
+
 /// 사진 보관함을 이미 분석했다는 기록. 같은 사진을 다시 분석하지 않는 데 씁니다.
 /// 시각과 위치는 그림·전시물과 그 명판에만 적습니다. 다른 사진은 주소와 "봤음"만 남습니다.
 /// 기기마다 다른 정보라 나중에 동기화를 켜도 이것은 동기화하지 않습니다.
@@ -227,6 +235,17 @@ final class ScanRecord {
         height = 0
         kindRaw = PhotoKind.art.rawValue
         looksLikeArt = false
+    }
+
+    /// 기록을 지운 사진: 다시 제안하지 않으려고 주소와 종류만 남긴 것
+    var isErased: Bool { isDismissed && takenAt == nil && (looksLikeArt || kindRaw == PhotoKind.label.rawValue) }
+
+    func fill(_ shot: PhotoShot) {
+        takenAt = shot.takenAt
+        latitude = shot.coordinate?.latitude
+        longitude = shot.coordinate?.longitude
+        width = shot.width
+        height = shot.height
     }
 
     var scanned: ScannedPhoto? {

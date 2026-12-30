@@ -1,4 +1,5 @@
 // 사진 보관함(PhotoKit)과 만나는 유일한 곳. 읽기만 하며 원본을 고치거나 지우지 않습니다.
+import GalleryCore
 import Observation
 import Photos
 import UIKit
@@ -52,6 +53,18 @@ enum AssetLoader {
     static func asset(_ localID: String?) -> PHAsset? {
         guard let localID, PHPhotoLibrary.authorizationStatus(for: .readWrite) != .notDetermined else { return nil }
         return PHAsset.fetchAssets(withLocalIdentifiers: [localID], options: nil).firstObject
+    }
+
+    /// 사진 보관함에 적힌 시각과 위치를 그때그때 읽습니다. 앱에는 저장하지 않습니다.
+    static func shots(_ ids: [String]) -> [String: PhotoShot] {
+        guard !ids.isEmpty, [.authorized, .limited].contains(PHPhotoLibrary.authorizationStatus(for: .readWrite)) else { return [:] }
+        var found: [String: PhotoShot] = [:]
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { asset, _, _ in
+            guard let takenAt = asset.creationDate else { return }
+            let point = asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+            found[asset.localIdentifier] = PhotoShot(takenAt: takenAt, coordinate: point, width: asset.pixelWidth, height: asset.pixelHeight)
+        }
+        return found
     }
 
     /// - Parameter network: true면 iCloud에만 있는 원본을 이 아이폰으로 내려받습니다.

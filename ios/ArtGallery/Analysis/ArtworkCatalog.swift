@@ -56,7 +56,7 @@ actor ArtworkCatalog {
     private var pictures: [String: Data] = [:]
     private var clearCount = 0
 
-    init(folder: URL = URL.cachesDirectory.appending(path: "ArtworkCatalog"), famous: [CatalogEntry]? = nil, fetch: @escaping Fetch = { try await WebClient.get($0) },
+    init(folder: URL = CatalogStore.standardFolder, famous: [CatalogEntry]? = nil, fetch: @escaping Fetch = { try await WebClient.get($0) },
          describe: @escaping ArtworkMatcher.Describe = { try ArtworkMatcher.vector(of: $0) }) {
         store = CatalogStore(folder: folder)
         self.fetch = fetch

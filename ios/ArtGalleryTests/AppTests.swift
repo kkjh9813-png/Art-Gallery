@@ -421,12 +421,55 @@ final class AppTests: XCTestCase {
 
         // 지운 사진은 다시 제안하지 않는다. "넘긴 제안 다시 보기"를 누르면 돌아온다
         let worker = ScanWorker(modelContainer: container)
+        let point = MuseumDirectory.all.first { $0.name == "오르세 미술관" }?.coordinate
+        let find: ScanWorker.Find = { ids in Dictionary(uniqueKeysWithValues: ids.map { ($0, PhotoShot(takenAt: day, coordinate: point, width: 800, height: 600)) }) }
         try await worker.skip(photos)
-        var visits = try await worker.suggestions()
+        let kept = try XCTUnwrap(ModelContext(container).fetch(FetchDescriptor<ScanRecord>()).first)
+        XCTAssertTrue(kept.isErased)
+        XCTAssertTrue(kept.takenAt == nil && kept.latitude == nil && kept.longitude == nil && kept.width == 0, "언제 어디서 찍었는지는 남기지 않는다")
+        var visits = try await worker.suggestions(find: find)
         XCTAssertTrue(visits.isEmpty)
-        try await worker.restoreDismissed()
-        visits = try await worker.suggestions()
-        XCTAssertEqual(visits.flatMap { $0.photos.map(\.id) }, ["a"])
+
+        // 지운 방문에서 사진이 나중에 더 발견돼도 다시 제안하지 않는다
+        let late = ScanRecord(assetID: "늦게 발견")
+        late.fill(PhotoShot(takenAt: day.addingTimeInterval(300), coordinate: point, width: 800, height: 600))
+        late.looksLikeArt = true
+        context.insert(late)
+        context.delete(permanent)
+        try context.save()
+        visits = try await ScanWorker(modelContainer: container).suggestions(find: find)
+        XCTAssertTrue(visits.isEmpty)
+
+        let reopened = ScanWorker(modelContainer: container)
+        try await reopened.restoreDismissed(find: find)
+        visits = try await reopened.suggestions(find: find)
+        XCTAssertEqual(visits.flatMap { $0.photos.map(\.id) }, ["a", "늦게 발견"])
+    }
+
+    func testRemovedPhotoStaysAwayAndEraseLeavesNothing() async throws {
+        let saved = try await PhotoImport.save([draft(plainImage(), .art, id: "a"), draft(labelImage(), .label, id: "b")], place: nil, exhibition: nil, in: context)
+        let label = try XCTUnwrap(saved[0].photos?.first { $0.kind == .label })
+        let removed = try RecordDeletion.remove(label, in: context)
+        XCTAssertEqual(removed.map(\.id), ["b"])
+        XCTAssertEqual(saved[0].photos?.compactMap(\.localID), ["a"])
+        try await ScanWorker(modelContainer: container).skip(removed)
+        let record = try XCTUnwrap(ModelContext(container).fetch(FetchDescriptor<ScanRecord>()).first)
+        XCTAssertTrue(record.isDismissed && record.kindRaw == PhotoKind.label.rawValue && record.takenAt == nil)
+
+        // 장소 없는 전시회와 작품 없는 사진 기록까지 모두 지운다
+        context.insert(Exhibition(title: "장소 없는 전시회", startDate: nil, endDate: nil, place: nil))
+        context.insert(ArtPhoto(draft: draft(plainImage(), .art, id: "c"), order: 0))
+        let place = Place(MuseumDirectory.all[0])
+        context.insert(place)
+        context.insert(Exhibition(title: "기획전", startDate: nil, endDate: nil, place: place))
+        try context.save()
+        try RecordDeletion.eraseAll(in: context)
+        let rest = ModelContext(container)
+        XCTAssertEqual(try rest.fetchCount(FetchDescriptor<Artwork>()), 0)
+        XCTAssertEqual(try rest.fetchCount(FetchDescriptor<ArtPhoto>()), 0)
+        XCTAssertEqual(try rest.fetchCount(FetchDescriptor<Exhibition>()), 0)
+        XCTAssertEqual(try rest.fetchCount(FetchDescriptor<Place>()), 0)
+        XCTAssertEqual(try rest.fetchCount(FetchDescriptor<ScanRecord>()), 0)
     }
 
     func testFavoritePlaceIsKept() throws {

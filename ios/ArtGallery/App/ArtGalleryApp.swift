@@ -17,7 +17,7 @@ struct ArtGalleryApp: App {
             fatalError("저장소를 열지 못했습니다: \(error)")
         }
         URLCache.shared.removeAllCachedResponses() // 이전 버전이 남긴 통신 흔적
-        Task.detached(priority: .utility) { DataProtection.apply() }
+        Task.detached(priority: .utility) { DataProtection.applyToAll() }
         _scanner = State(initialValue: LibraryScanner(container: container))
         DemoData.fillIfRequested(container)
     }
@@ -31,6 +31,6 @@ struct ArtGalleryApp: App {
                 .tint(Theme.accent)
         }
         .modelContainer(container)
-        .onChange(of: phase) { _, now in if now == .background { DataProtection.apply() } }
+        .onChange(of: phase) { _, now in if now == .background { DataProtection.applyToAll() } }
     }
 }

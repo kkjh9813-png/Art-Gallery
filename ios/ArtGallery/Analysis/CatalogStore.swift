@@ -3,6 +3,7 @@ import Foundation
 import GalleryCore
 
 struct CatalogStore: Sendable {
+    static let standardFolder = URL.cachesDirectory.appending(path: "ArtworkCatalog")
     let folder: URL
 
     // MARK: 미술관별 작품 목록
@@ -49,5 +50,6 @@ struct CatalogStore: Sendable {
 
     func clear() { try? FileManager.default.removeItem(at: folder) }
 
-    private func makeFolder() { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    /// 파일 이름에 미술관 위치가 들어가므로 잠긴 동안 열 수 없게 만듭니다. 안에 새로 만드는 파일도 폴더를 따릅니다.
+    private func makeFolder() { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: DataProtection.level]) }
 }

@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var isChecking = false
     @State private var isDeleting = false
     @State private var catalogSize: Int64 = 0
+    @State private var hasKey = ServiceKey.load() != nil
 
     private var access: String {
         switch library.status {
@@ -53,7 +54,7 @@ struct SettingsView: View {
                 } footer: { Text("작품을 비교하려고 받은 목록과 그림 특징입니다. 지워도 저장한 작품은 그대로이고, 필요하면 다시 받습니다. 앱을 삭제하면 이 자료와 앱에 저장한 작품 기록이 모두 함께 지워집니다. 사진 보관함의 원본은 남습니다.") }
                 .task { catalogSize = await ArtworkCatalog.shared.size() }
 
-                ServiceKeySection()
+                ServiceKeySection(hasKey: $hasKey)
                 Section { Toggle("사진 위에 전시회 이름 표시", isOn: $showExhibition) }
 
                 Section {
@@ -71,8 +72,9 @@ struct SettingsView: View {
             .defaultScrollAnchor(DemoData.isRequested ? .center : nil) // 개발 중 화면 캡처용
             .navigationTitle("설정")
             .confirmationDialog("모든 기록을 지울까요?", isPresented: $isDeleting, titleVisibility: .visible) {
-                Button("모두 삭제", role: .destructive, action: deleteAll)
-            } message: { Text("작품 정보, 메모, 방문 기록이 지워지고 되돌릴 수 없습니다. 사진 보관함의 원본은 그대로 남습니다.") }
+                Button("모두 삭제", role: .destructive) { deleteAll(withKey: false) }
+                if hasKey { Button("인증키까지 모두 삭제", role: .destructive) { deleteAll(withKey: true) } }
+            } message: { Text("작품 정보, 메모, 방문 기록이 지워지고 되돌릴 수 없습니다. 사진 보관함의 원본은 그대로 남습니다." + (hasKey ? " 「모두 삭제」를 누르면 전시회를 찾을 때 쓰는 인증키는 남습니다." : "")) }
         }
     }
 
@@ -88,21 +90,15 @@ struct SettingsView: View {
             : "새로 연결 \(result.relinked)장, 찾지 못함 \(result.missing)장. 찾지 못한 사진은 저장해 둔 미리보기로 보여 드립니다."
     }
 
-    private func deleteAll() {
+    private func deleteAll(withKey: Bool) {
         writer.reset()
         Task {
             await scanner.halt() // 분석하던 기록을 지우면 안 되므로 먼저 멈춥니다.
-            eraseRecords()
+            try? RecordDeletion.eraseAll(in: context)
+            if withKey { hasKey = !ServiceKey.save("") }
             await ArtworkCatalog.shared.clear() // 다녀온 미술관이 드러나는 임시 파일
             catalogSize = 0
             await scanner.refreshSuggestions()
         }
-    }
-
-    private func eraseRecords() {
-        for artwork in (try? context.fetch(FetchDescriptor<Artwork>())) ?? [] { context.delete(artwork) }
-        for place in (try? context.fetch(FetchDescriptor<Place>())) ?? [] { context.delete(place) }
-        for record in (try? context.fetch(FetchDescriptor<ScanRecord>())) ?? [] { context.delete(record) }
-        try? context.save()
     }
 }
